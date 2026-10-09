@@ -1,0 +1,7 @@
+# Santioni's own files (site bundle, textures, shaders, awwwards + LBB clips): reference only, never pushed
+original/
+# crops of Santioni frames used for the D5 measurements; the numbers live in research/r2/D5-art-craft.md
+research/r2/D5-frames/
+node_modules/
+dist/
+.DS_Store
