@@ -1,7 +1,10 @@
 import * as THREE from 'three'
 import { flags } from './flags.js'
 
-const scenes = { smoke: () => import('./scenes/smoke.js') }
+const scenes = {
+  smoke: () => import('./scenes/smoke.js'),
+  hatch: () => import('./scenes/hatch.js'),
+}
 
 async function createRenderer() {
   if (flags.backend !== 'webgpu') return new THREE.WebGLRenderer({ antialias: true })
@@ -32,8 +35,8 @@ if (flags.preset) {
   if (res.ok) Object.assign(mod.params, await res.json())
   else console.warn(`preset ${flags.preset} not found`)
 }
-const world = mod.create()
-if (flags.panel) (await import('./panel.js')).createPanel(mod.params, flags.scene)
+const world = await mod.create({ renderer, camera })
+if (flags.panel) (await import('./panel.js')).createPanel(mod.params, flags.scene, mod.ranges)
 
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight
