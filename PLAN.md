@@ -1,6 +1,6 @@
 # santioni look kit, PLAN v6 (2026-10-10)
 
-status (2026-10-10): S1a, S1b, A1, M1 (live capture v2), S1c done. next: STOP + show slice-1 results, then S2.
+status (2026-10-10): slice 1 done (S1a S1b A1 M1 S1c S2 S3 S4 + mist plate). next: slice 2, starting with the scroll story module.
 older plans: `archive/PLAN.v1..v5.md` (v4.1 holds the original element breakdown, interpretations and user answers).
 
 ## goal (unchanged)

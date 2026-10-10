@@ -2,7 +2,7 @@
 
 a reusable kit to give any brand or topic the look, motion, art style and sound design of santionispirits.com (Active Theory, Awwwards SOTD 2026-10-05), built by us from our own code, Codex image_gen and Blender. nothing of Santioni's ships.
 
-status (2026-10-10): research done, plan v5 + v6 candidate (`NEXT-2026-10-10.md`), **no kit code yet**. next: GO on v6, then S1a (lab + headless WebGL smoke test).
+status (2026-10-10): **slice 1 done**: lab with headless checks, GLSL + TSL woodcut material, comic panel compositor with mist plate, our own character (MPFB CC0 body, scripted coat + hat, baked AO), Codex art track, live motion capture of the reference site. see `DESIGN.md` for the kit, `HANDOFF-2026-10-10.md` for state.
 
 ## read in this order
 
@@ -12,6 +12,7 @@ status (2026-10-10): research done, plan v5 + v6 candidate (`NEXT-2026-10-10.md`
 | `research/SYNTHESIS.md` | everything the research found, module map with confidence 0-20, licence traps |
 | `PLAN.md` | build order (vertical slices, one scene at a time) |
 | `logs/LOG.md` | every step, decision and mistake, in order |
+| `DESIGN.md` | the kit: modules, tools, reskin checklist |
 
 ## folders
 

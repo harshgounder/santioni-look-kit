@@ -1,4 +1,4 @@
-# art bible v1 (2026-10-10)
+# art bible v2 (2026-10-10; v1 in archive/)
 
 the look in rules we can check with numbers. every rule comes from measuring Santioni's frames (`research/r2/D5-art-craft.md`, rules A1-A12) or from the decoded shaders (`research/decode-01-character-shader.md`). use it for shaders, hand drawing, and image-gen prompts alike. numbers are for a 1454 px wide viewport; scale pixel values by `width / 1454`.
 
@@ -26,6 +26,13 @@ every beat picks ONE regime:
 | c. colour ground | one hue fills the field behind the ink figure, plus at most one accent | ground 50-90%, accent 3-6% | the beat after the reveal, product pages |
 
 black share by beat: calm 25-33%, dramatic 44-52%, title / night plate 88-100%.
+
+### 2.1 the colour arc across a story (measured on the live site, research/m1/MOTION.md 4)
+
+1. a hero object may carry the ground hue BEFORE the hue becomes a ground (red portal disc ~18% of frame, then red grounds 40-95%). the 10-25% "gap" from D5 holds for grounds and accents, not for one hero object.
+2. the accent travels in three steps: on the product (~2%), on the character at the key moment (~5%), then it grows after it (~14%).
+3. exactly one night plate (ink ~89%) separates act one (paper + skin tone) from act two (colour grounds).
+4. silhouette rule (from building slice 1): a figure with a solid shadow side must stand against paper or fog, never against an ink sky; raise the fog behind the figure.
 the reveal rule: before the key moment, only low-chroma colour. the first saturated hue arrives small (about 4%). the area jump comes one beat later as a ground.
 product colour-coding (one hue per product) may break the one-hue rule.
 
