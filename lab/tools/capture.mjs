@@ -5,7 +5,8 @@
 // how the gate is passed (logs/LOG.md 2026-10-10): the age gate is drawn in WebGL and its DOM copy stays at
 // opacity 0, so we wait until the YES box is drawn (pixels), hover it, then click, like a person would.
 import puppeteer from 'puppeteer-core'
-import { writeFileSync, appendFileSync } from 'node:fs'
+import { writeFileSync, appendFileSync, mkdirSync } from 'node:fs'
+import { dirname } from 'node:path'
 const [url, out, stepPx = 150, everyPx = 450] = process.argv.slice(2)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const browser = await puppeteer.launch({
@@ -15,11 +16,22 @@ const browser = await puppeteer.launch({
   defaultViewport: { width: 1440, height: 900 },
 })
 const page = await browser.newPage()
-// headless leaves the site's .ogg loads pending forever, so serve them whole from Node
+// headless leaves the site's .ogg loads pending forever, so serve them whole from Node.
+// SAVE_AUDIO=dir also keeps a copy of each file for local analysis (reference only, never shipped)
+const saveAudio = process.env.SAVE_AUDIO
 await page.setRequestInterception(true)
 page.on('request', async (r) => {
   if (!/\.(ogg|mp3|m4a)(\?|$)/.test(r.url())) return r.continue()
-  try { const res = await fetch(r.url()); r.respond({ status: 200, contentType: 'audio/ogg', body: Buffer.from(await res.arrayBuffer()) }) } catch { r.abort() }
+  try {
+    const res = await fetch(r.url()); const body = Buffer.from(await res.arrayBuffer())
+    const type = /\.mp3/.test(r.url()) ? 'audio/mpeg' : 'audio/ogg'
+    r.respond({ status: 200, contentType: type, body })
+    if (saveAudio) {
+      const rel = new URL(r.url()).pathname.replace(/^\/+/, '')
+      mkdirSync(dirname(`${saveAudio}/${rel}`), { recursive: true }); writeFileSync(`${saveAudio}/${rel}`, body)
+      appendFileSync(`${saveAudio}/urls.txt`, `${Date.now()} ${r.url()}\n`)
+    }
+  } catch { r.abort() }
 })
 await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 })
 

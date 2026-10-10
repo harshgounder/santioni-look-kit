@@ -73,7 +73,9 @@ export async function create({ renderer, camera }) {
   const size = new THREE.Vector2()
   return {
     scene,
+    model,
     clips: animations.map((c) => c.name),
+    get walking() { return !params.rest && params.animate && !!clip },
     update(t) {
       scene.background = new THREE.Color(params.paper)
       if (params.rest) for (const [b, p, q, k] of restPose) { b.position.copy(p); b.quaternion.copy(q); b.scale.copy(k) } // rest pose, no animation

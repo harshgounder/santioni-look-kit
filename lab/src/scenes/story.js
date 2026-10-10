@@ -5,7 +5,10 @@ import { createPanel, panelParams, panelRanges } from '../look/panel.js'
 import { createStory } from '../story/story.js'
 import { createAgeGate } from '../access/agegate.js'
 import { createInkTrail } from '../look/inktrail.js'
+import { createAudio } from '../audio/audio.js'
+import { createStorySound } from '../audio/storysound.js'
 import { flags } from '../flags.js'
+import script from './story-script.json'   // captions = voice-over lines (tools/sound/build_vo.py reads the same file)
 
 // slice 2 proof: three beats on one scroll, our own copy and character.
 //   fog   (2.5 screens) regime a: paper + tan, calm establishing walk, camera eases in with progress
@@ -15,19 +18,24 @@ export const params = Object.assign(hatchScene.params, panelParams, { model: 'ma
 export const ranges = { ...hatchScene.ranges, ...panelRanges }
 
 const beats = [
-  { id: 'fog', screens: 2.5, caption: ['A lone mapmaker walks out into the fog.', 'Every line she draws is a road someone will take.'],
+  { id: 'fog', screens: 2.5, caption: script.beats.fog,
     look: (p, k) => ({ ...p, horizon: 0.78, fogPeak: 0.5, sky: p.ink }),
+    // sound (audio/storysound.js): loop gains, scaled by the beat's share of the screen; steps = footsteps
+    // bed mix per beat as played: -24 +- 3 LUFS, about 6 dB under the voice (sound bible 3; measured by test-sound)
+    sound: { 'drone-low': 0.36, 'fog-air': 0.45, wind: 0.4, steps: 1 },
     cam: (k) => [0, 1.0, 3.9 - 0.5 * k, 0.9],
     // inset close-ups (comic insets): appear at progress `at`, own camera [x, y, z, lookY, lookX], tan ground
     insets: [
       { cls: 'inset a', at: 0.15, cam: [0.16, 1.56, 0.85, 1.55, 0.02] },
       { cls: 'inset b', at: 0.45, cam: [0.55, 1.02, 0.75, 0.93, 0.28] },
     ] },
-  { id: 'night', screens: 1.25, caption: ['Then the fog closes.'],
+  { id: 'night', screens: 1.25, caption: script.beats.night,
     look: (p, k) => ({ ...p, horizon: 0.78 + 0.5 * k, fogPeak: 0.5 * (1 - k), fogAmp: 0.32 * (1 - k), sky: p.ink }),
+    sound: { 'drone-low': 0.45, night: (k) => 0.2 + 0.3 * k, wind: (k) => 0.3 * (1 - k), steps: (k) => 1 - k },
     cam: (k) => [0, 1.0, 3.4, 0.9] },
-  { id: 'red', screens: 2, caption: ['She keeps walking, because the map is not finished.'],
+  { id: 'red', screens: 2, caption: script.beats.red,
     look: (p) => ({ ...p, env: false, sky: '#ab1d18', mid: '#b09c76', trail: true }),
+    sound: { motif: 1, 'drone-low': 0.5, draw: 1 }, arrive: 'tear',
     cam: (k) => [0.15, 1.45, 1.6 - 0.2 * k, 1.38] },
 ]
 
@@ -37,7 +45,7 @@ export async function create(ctx) {
   const story = createStory(beats)
 
   const root = Object.assign(document.createElement('div'), { className: 'comic' })
-  root.innerHTML = `<h1 class="sr-only">The mapmaker</h1>` + beats.map((b) => `
+  root.innerHTML = `<h1 class="sr-only">${script.title}</h1>` + beats.map((b) => `
     <section class="beat" data-beat="${b.id}" aria-label="${b.id}">
       <div class="panel" aria-hidden="true"></div>
       ${(b.insets ?? []).map((n) => `<div class="${n.cls}" aria-hidden="true"></div>`).join('')}
@@ -56,6 +64,11 @@ export async function create(ctx) {
     gate.passed.then(() => { for (const b of beats) b.el.inert = false; document.documentElement.style.overflowY = 'auto' })
   }
   const trail = createInkTrail(ctx.renderer)
+  // sound: the toggle goes first in tab order; nothing plays before a gesture (the gate's yes, or any click)
+  const audio = createAudio()
+  const sound = createStorySound(audio, { world, gate })
+  window.__audio = audio; window.__world = world
+  let lastNow = performance.now()
   const nightPlate = new THREE.Scene()                          // nothing to draw: the gate plate is all ink
   // reduced motion: the ink stops boiling (story.js already drops the scroll smoothing)
   const still = matchMedia('(prefers-reduced-motion: reduce)')
@@ -82,6 +95,8 @@ export async function create(ctx) {
       lastT = t
       params.boilFps = still.matches ? 0 : 8
       const s = story.update()
+      const now = performance.now(), dt = Math.min(0.1, (now - lastNow) / 1000); lastNow = now
+      sound.update(s, dt)
       const trailTex = trail.update(!gate?.open)
       panel.clear(params)
       if (gate?.open) {
@@ -127,7 +142,7 @@ export async function create(ctx) {
       badge.visible = params.badge
       $('.badge').style.transform = `translate(${badge.x}px, ${badge.y}px)`
       $('.badge span').textContent = params.badge ? params.badgeLabel : ''
-      panel.renderOverlay(params, t, { boxes: [$('.pill')], badge }, s.y)
+      panel.renderOverlay(params, t, { boxes: [$('.pill'), audio.button], badge }, s.y)   // the sound toggle gets the same rough ink box
       panel.renderGrain(params, t, s.y)
     },
   }

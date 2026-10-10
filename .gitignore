@@ -8,3 +8,9 @@ dist/
 research/m1/frames/
 research/m1/video/
 lab/public/chars/*.local*.glb
+
+# python env for tools/sound (pinned in tools/sound/requirements.txt)
+.venv/
+build/
+.venv-vo/
+__pycache__/

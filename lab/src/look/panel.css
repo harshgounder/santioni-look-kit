@@ -39,3 +39,11 @@
 .agegate .box:focus-visible { outline: 3px solid #f3f3f3; outline-offset: 6px; }
 .agegate-denied { margin: 0; font-weight: 700; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* sound toggle (audio/audio.js): first in tab order, top left, a plain boxed label in the comic type */
+.sound-toggle { position: fixed; top: 22px; left: 48px; z-index: 30; padding: 12px 18px; border: 0; background: transparent;
+  color: #111; font: 800 12px/1 'Rounded', system-ui, sans-serif; letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer; }
+.sound-toggle:focus-visible { outline: 3px solid #ab1d18; outline-offset: 3px; }
+@media (max-width: 640px) { .sound-toggle { left: 16px; } }
+/* karaoke (audio/storysound.js): a word's --k rises 0..1 around its spoken time; ink -> accent */
+.comic .caption .w { color: color-mix(in srgb, #ab1d18 calc(var(--k, 0) * 100%), currentColor); }
