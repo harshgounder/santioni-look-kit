@@ -13,6 +13,7 @@ listed there and in `art/SOUND-BIBLE.md`, they are not shipped.
 | Gloock (display face) | `lab/public/fonts/Gloock-Regular.latin.woff2` | SIL OFL 1.1 | `lab/public/fonts/OFL-Gloock.txt` |
 | M PLUS Rounded 1c (UI face) | `lab/public/fonts/MPLUSRounded1c-*.woff2` | SIL OFL 1.1 | `lab/public/fonts/OFL.txt` (Copyright 2016 The Rounded M+ Project Authors) |
 | MPFB 2 generated body | `lab/public/chars/mapmaker*.glb` | CC0 | none required |
+| MakeHuman community "Monk's robe" + "Monk's robe hood" (Donitz) | fitted into `lab/public/chars/mapmaker*.glb` | CC0 | none required (`art/character/SOURCES.md`) |
 | Quaternius Universal Animation Library `Walk_Loop` (retargeted, baked) | `lab/public/chars/mapmaker-walk*.glb` | CC0 1.0 | none required (`art/character/SOURCES.md`) |
 
 our own (no third-party code): the blue-noise texture (`tools/bluenoise.py`, void-and-cluster), every shader other

@@ -71,7 +71,8 @@ const beats = [
     stage: (k) => walkAway(k, 0.4, -1.4),
     cam: (k, f) => ({ pos: [0.35, 0.55, f.root.z + 2.3], look: [0.05, 1.35, f.root.z] }),
     insets: [
-      { cls: 'inset b', at: 0.35, cam: (f) => ({ pos: [f.foot.x + 0.55, 0.22, f.foot.z + 0.35], look: [f.foot.x, 0.08, f.foot.z] }) },
+      // low, almost at the ground, looking up under the robe's hem (the flared robe hid the foot from 0.22 m)
+      { cls: 'inset b', at: 0.35, cam: (f) => ({ pos: [f.foot.x + 0.5, 0.07, f.foot.z + 0.4], look: [f.foot.x, 0.06, f.foot.z] }) },
     ] },
   // the crumble (slice 2): a code-built colonnade breaks apart as the reader scrolls, top first, stumps stay
   // (look/crumble.js); red ground with wood grain like the beat before it (reference: pillars under a red sky).

@@ -31,10 +31,25 @@ for k, v in {'gender': 1.0, 'age': 0.9, 'muscle': 0.35, 'weight': 0.3, 'height':
     HumanObjectProperties.set_value(k, v, entity_reference=body)
 TargetService.reapply_macro_details(body)
 rig = HumanService.add_builtin_rig(body, 'mixamo')
+# MM_OUTFIT=robe: the CC0 Monk's robe (+ a CC0 hood variant, MM_HOOD=up|off|none) from the MakeHuman community, fitted
+# to the body by MPFB (art/character/SOURCES.md has URLs + sha256; files in sources/monks_robe, git-ignored).
+# MPFB fits the shape; dress.py then re-weights it like the scripted coat (skirt blended to the hips, so the hem
+# does not split between the legs). default since 2026-10-11 (visual audit fix 3); MM_OUTFIT=coat keeps the scripted coat + sleeves.
+import os
+OUTFIT, HOOD = os.environ.get('MM_OUTFIT', 'robe'), os.environ.get('MM_HOOD', 'up')
+garments = []
+if OUTFIT == 'robe':
+    src = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sources', 'monks_robe')
+    files = [('mapmaker_robe', 'Monks_Robe.mhclo')] + ({'up': [('mapmaker_hood', 'Monks_Hood.mhclo')], 'off': [('mapmaker_hood', 'Monks_Hood_Off.mhclo')]}.get(HOOD, []))
+    for name, f in files:
+        g = HumanService.add_mhclo_asset(os.path.join(src, f), body, asset_type='Clothes', subdiv_levels=0)
+        g.name = name; garments.append(name)
+    print('GARMENTS', garments)
 
 root = ExportService.create_character_copy(body, name_suffix='_export')
 mesh = ObjectService.find_object_of_type_amongst_nearest_relatives(root, 'Basemesh')
-ExportService.bake_modifiers_remove_helpers(mesh, bake_masks=True, bake_subdiv=False, remove_helpers=True, also_proxy=True)
+# with garments the body keeps its hidden verts until dress.py has copied weights from them (masks applied there)
+ExportService.bake_modifiers_remove_helpers(mesh, bake_masks=not garments, bake_subdiv=False, remove_helpers=True, also_proxy=True)
 for o in list(bpy.data.objects):                      # keep only the export copy
     if o is not root and o.parent is not root and o is not mesh:
         bpy.data.objects.remove(o)
@@ -52,7 +67,9 @@ print('BODY height m (evaluated, world)', round(max(zs) - min(zs), 3), 'shape ke
 import os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from dress import dress
-outfit = dress(mesh, root, bake=os.environ.get('MM_BAKE', '1') == '1')
+garment_objs = [o for o in bpy.data.objects if any(o.name.startswith(n) for n in garments) and o.parent is root]
+for o in garment_objs: o.name = next(n for n in garments if o.name.startswith(n))     # drop the _export suffix
+outfit = dress(mesh, root, bake=os.environ.get('MM_BAKE', '1') == '1', garments=garment_objs, hat=os.environ.get('MM_HAT', '0' if garments and HOOD == 'up' else '1') == '1')   # no hat over a raised hood
 
 if walk_src:
     # snap our rig to a Mixamo skeleton with MPFB's own operator (world-space copy rotation + hips location),

@@ -96,7 +96,7 @@ def _sleeve_rings(mesh, root, side):
     print('SLEEVE TWIST', side, 'max deg between rings: orthogonal()', round(max(twist_old), 1), '-> transported', round(max(twist_new), 1))
     return rings
 
-def _skin(ob, mesh, root, hips_z=None, hem_z=None, k=4, skip_arms=False):
+def _skin(ob, mesh, root, hips_z=None, hem_z=None, k=4, skip_arms=False, hips_blend=0.65):
     """copy bone weights from the 4 nearest body vertices (inverse-distance blend, KD-tree); below the hips
     blend toward Hips so the skirt doesn't split between the legs"""
     from mathutils.kdtree import KDTree
@@ -116,7 +116,7 @@ def _skin(ob, mesh, root, hips_z=None, hem_z=None, k=4, skip_arms=False):
         for co, i, d in tree.find_n(p, k):
             for name, w in W[i].items(): acc[name] = acc.get(name, 0) + w / (d + 1e-4)
         if hips_z is not None and p.z < hips_z:
-            s = 0.65 * min(1.0, (hips_z - p.z) / (hips_z - hem_z))
+            s = hips_blend * min(1.0, (hips_z - p.z) / (hips_z - hem_z))
             tot = sum(acc.values()) or 1
             acc = {n: w / tot * (1 - s) for n, w in acc.items()}
             acc['mixamorig:Hips'] = acc.get('mixamorig:Hips', 0) + s
@@ -148,6 +148,11 @@ def _hat(mesh, root):
 def _bake_ao(objs, samples=48):
     sc = bpy.context.scene
     sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = samples
+    # AO as CONTACT shadow (armpits, under the hood, inside folds): Blender's default world AO distance is 10 m, so on
+    # a thick, many-folded robe everything occluded everything (robe mean 0.57, hood 0.70 vs 0.11 for the thin coat)
+    # and the shader pushed most of the robe into solid shadow (figure gate: 67% coarse). measured sweep, visible robe
+    # AO / figure coarse share: 10 m 0.46 / 67, 0.3 m 0.38 / 44-57, 0.1 m 0.30 / 17-24 (pass), 0.05 m 0.23 / 17-24. 0.1 m
+    sc.world.light_settings.distance = float(__import__('os').environ.get('MM_AO_DIST', '0.1'))
     for ob in objs:
         if not ob.data.materials:
             ob.data.materials.append(bpy.data.materials.new(ob.name + '_mat'))
@@ -161,15 +166,61 @@ def _bake_ao(objs, samples=48):
         vals = [d.value for d in ob.data.attributes['_ao'].data]
         print('AO', ob.name, 'mean occlusion', round(sum(vals) / len(vals), 3), 'max', round(max(vals), 3))
 
-def dress(mesh, root, bake=True):
-    rings, hips_z, hem_z = _coat_rings(mesh, root)
-    coat = _ring_mesh('mapmaker_coat', rings, flip=True)   # rings run downward + counter-clockwise -> inward unless flipped
-    _skin(coat, mesh, root, hips_z, hem_z, skip_arms=True)   # the coat body never follows the arms; sleeves do
-    sleeves = []
-    for side in ('Left', 'Right'):
-        s = _ring_mesh(f'mapmaker_sleeve_{side}', _sleeve_rings(mesh, root, side)); _skin(s, mesh, root); sleeves.append(s)
-    hat = _hat(mesh, root)
-    objs = [mesh, coat, *sleeves, hat]
-    print('DRESS coat verts', len(coat.data.vertices), 'sleeves', [len(s.data.vertices) for s in sleeves], 'hat', len(hat.data.vertices), 'hips', round(hips_z, 3), 'hem', round(hem_z, 3))
-    if bake: _bake_ao(objs)
+def _replace_weights(ob):
+    # MPFB's interpolated groups would stay next to ours: clear every group and the armature modifier first
+    ob.vertex_groups.clear()
+    for m in [m for m in ob.modifiers if m.type == 'ARMATURE']: ob.modifiers.remove(m)
+    ob.parent = None
+
+def dress(mesh, root, bake=True, garments=(), hat=True):
+    """garments: fitted MHCLO clothes (robe, hood); when given they replace the scripted coat + sleeves and are
+    re-weighted here (robe: skirt blended to the hips like the coat)"""
+    hips_z = _bone(root, 'mixamorig:Hips')[0].z
+    objs = [mesh]
+    if garments:
+        for g in garments:
+            for m in [m for m in g.modifiers if m.type != 'ARMATURE']:   # apply fitting modifiers (masks, subdiv 0)
+                bpy.context.view_layer.objects.active = g; bpy.ops.object.modifier_apply(modifier=m.name)
+            mw = g.matrix_world.copy(); _replace_weights(g); g.matrix_world = mw
+            zs = [(g.matrix_world @ v.co).z for v in g.data.vertices]
+            if 'robe' in g.name:
+                # the CC0 walk takes long strides: in profile the trailing shin swung out through the back of the
+                # robe (2026-10-11 render). flare the hem outward below the knee and pin it a little less to the hips
+                knee = _bone(root, 'mixamorig:LeftLeg')[0].z; hem = min(zs)
+                cx, cy = sum((g.matrix_world @ v.co).x for v in g.data.vertices) / len(zs), sum((g.matrix_world @ v.co).y for v in g.data.vertices) / len(zs)
+                inv = g.matrix_world.inverted()
+                for v in g.data.vertices:
+                    w = g.matrix_world @ v.co
+                    if w.z < knee:
+                        t = ((knee - w.z) / (knee - hem)) ** 1.3
+                        k = 1 + float(__import__('os').environ.get('MM_FLARE', '0.30')) * t
+                        v.co = inv @ __import__('mathutils').Vector((cx + (w.x - cx) * k, cy + (w.y - cy) * k, w.z))
+                # soften the pleats: many deep folds drew coarse crease lines (9-13 px) over the fine hatch; the figure
+                # gate measured 67% coarse patches (limit 25). a smooth pass keeps the big folds, drops the small ones
+                it = int(__import__('os').environ.get('MM_ROBE_SMOOTH', '8'))
+                if it:
+                    sm = g.modifiers.new('soften', 'SMOOTH'); sm.factor = 0.8; sm.iterations = it
+                    bpy.context.view_layer.objects.active = g; bpy.ops.object.modifier_apply(modifier=sm.name)
+                _skin(g, mesh, root, hips_z, hem, hips_blend=float(__import__('os').environ.get('MM_HIPS_BLEND', '0.65')))
+            else: _skin(g, mesh, root)
+            objs.append(g)
+        # now hide the body under the clothes (MPFB's delete groups, as MASK modifiers): fewer verts, no poke-through.
+        # done AFTER skinning, which copies weights from the nearest body verts (the hidden ones are the right ones)
+        n0 = len(mesh.data.vertices)
+        for m in [m for m in mesh.modifiers if m.type == 'MASK']:
+            bpy.context.view_layer.objects.active = mesh; bpy.ops.object.modifier_apply(modifier=m.name)
+        print('DRESS garments', [(g.name, len(g.data.vertices)) for g in garments], 'hips', round(hips_z, 3), 'body verts', n0, '->', len(mesh.data.vertices))
+    else:
+        rings, hips_z, hem_z = _coat_rings(mesh, root)
+        coat = _ring_mesh('mapmaker_coat', rings, flip=True)   # rings run downward + counter-clockwise -> inward unless flipped
+        _skin(coat, mesh, root, hips_z, hem_z, skip_arms=True)   # the coat body never follows the arms; sleeves do
+        sleeves = []
+        for side in ('Left', 'Right'):
+            s = _ring_mesh(f'mapmaker_sleeve_{side}', _sleeve_rings(mesh, root, side)); _skin(s, mesh, root); sleeves.append(s)
+        objs += [coat, *sleeves]
+        print('DRESS coat verts', len(coat.data.vertices), 'sleeves', [len(s.data.vertices) for s in sleeves], 'hips', round(hips_z, 3), 'hem', round(hem_z, 3))
+    if hat:
+        h = _hat(mesh, root); objs.append(h); print('DRESS hat verts', len(h.data.vertices))
+    # 128 samples: at 48 the bake noise moved the figure gate by ~3 points between two builds of the same settings
+    if bake: _bake_ao(objs, samples=int(__import__('os').environ.get('MM_AO_SAMPLES', '128')))
     return objs

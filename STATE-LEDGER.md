@@ -9,7 +9,7 @@ rule after any compaction: run `bash tools/verify_state.sh` (full, ~10 min) or `
 | repo github.com/harshgounder/santioni-look-kit, PRIVATE, branch master, no Claude attribution | verify_state.sh git section |
 | story beats in order: title (1.25 screens), fog (2.5), night (1.25), red (2), crumble (2), map (4, the hold beat) | lab/src/scenes/story.js `const beats`; beats.mjs prints 6 rows |
 | captions = VO lines come from ONE file | lab/src/scenes/story-script.json (title "The mapmaker", 4 beats, map caption 2 appears after the hold) |
-| character: MPFB CC0 body + scripted coat + hat; SHIPPABLE walk = Quaternius Universal Animation Library `Walk_Loop`, CC0 (License.txt in the zip), Standard 1.0 from the Godot store, retargeted with a Rigify name map | commit 1279d50; art/character/SOURCES.md; lab/public/chars/mapmaker-walk(.min).glb |
+| character: MPFB CC0 body + CC0 Monk's robe + raised hood (default since 2026-10-11; the scripted coat + hat is MM_OUTFIT=coat); SHIPPABLE walk = Quaternius Universal Animation Library `Walk_Loop`, CC0 (License.txt in the zip), Standard 1.0 from the Godot store, retargeted with a Rigify name map | commit 1279d50; art/character/SOURCES.md; lab/public/chars/mapmaker-walk(.min).glb |
 | NOT Mixamo: no Adobe login was ever used; the old Xbot (Mixamo-derived) walk is LOCAL ONLY, git-ignored | .gitignore `lab/public/chars/*.local*.glb` |
 | walk ground speed 1.081 m/s (1.44 m stride, 1.333 s clip); fog walk is SCRUBBED by scroll at that speed; 2 foot plants (0.644 s right, 1.311 s left) | lab/tools/stride.mjs; window.__world.plants |
 | sound: 31 files in lab/public/audio/manifest.json = 7 loops (drone-low, fog-air, night, motif, wind, pen-scratch, rumble) + 17 one-shots (tick-1..6, step-1..6, whoosh, tear, stamp, ui-click, crack) + 7 voice clips (fog-1, fog-2, night-1, red-1, crumble-1, map-1, map-2) | verify_state.sh manifest check |
@@ -37,12 +37,13 @@ rule after any compaction: run `bash tools/verify_state.sh` (full, ~10 min) or `
 | art gate v2 run on every beat + figure (first time): 3 fails fixed (fog fogAmp 0.46, night ramp 2.94k); all pass; runs inside verify_state | art/GATE-RESULTS.md, lab/tools/gate_beats.py |
 | fresh clone from GitHub passes the verifier (after the test-hold shots/ fix) | LOG 2026-10-11 FRESH-CLONE |
 | slice 2 crumble: look/crumble.js (three-pinata 2.0.1 MIT fracture at load) + hatch USE_CRUMBLE; story beat 'crumble' (2 screens) with caption, VO, rumble + crack; manifest 31 sounds | verify_state (6/6 beats live, gate incl. crumble), LOG 2026-10-11 |
+| visual audit fix #3 (character) DONE via the free route: CC0 MakeHuman Monk's robe + raised hood fitted by MPFB, hem flared, pleats softened, AO as 0.1 m contact shadow at 128 samples; figure gate 18.9 / 17.9 coarse (was 67 with Blender's 10 m AO) | art/character/SOURCES.md, LOG 2026-10-11 |
 | #15 FIXED: probe-story asserts the 0.5-per-60fps-frame smoothing at 30/60/120/144 Hz with synthetic timestamps + reduced motion; story.js clamps dt >= 0 (an older timestamp pushed the position AWAY from the target: 4 checks fail on the old code) | probe-story 12/12 |
 
 ## 2. NOT done (do not believe a summary that says otherwise)
 
 - slice-1 review fixes: ALL 17 closed 2026-10-11 (#12, #13 in measure v2; the rest in section 1).
-- visual audit fix #3: the character (hood, robe trail, face detail, arm swing; head reads bald from below in the red beat).
+- character, still open after fix #3: face detail (the hood mostly hides it), real cloth motion (robe trail: Wiggle Bones / cloth bake, research/r4), arm swing. paid AI routes (Meshy, Tripo) are only an OPTION for the user (research/r4/CHARACTER-OPTIONS.md).
 - slice 2 remaining: product carousel, glass refraction. (crumble DONE 2026-10-11; its WebGPU/TSL version waits for the WebGPU compositor: the story was already WebGL-only)
 - upgrades: GPU quality tiers, panels that pop into 3D, DOM text mirror/WebVTT, hatch direction from a baked attribute, smoothed-normal outlines/Sobel inner lines, SVG engraver, WebGPU compositor, three.js r187 (due 2026-10-21) re-test at dpr 1 and 2, easing table from the reference bundle into story.js.
 - kit packaging; proof page on the user's topic (user has not picked a topic); a human listening test (the user); real iPhone test (not possible here).

@@ -15,3 +15,4 @@ build/
 .venv-vo/
 __pycache__/
 art/character/sources/
+lab/public/presets/*.local.json
