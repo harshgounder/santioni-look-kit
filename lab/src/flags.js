@@ -8,4 +8,5 @@ export const flags = {
   preset: q.get('preset'),
   dpr: Number(q.get('dpr')) || Math.min(devicePixelRatio, 2),
   t: q.has('t') ? Number(q.get('t')) : null, // frozen time, for repeatable screenshots
+  gate: q.get('gate'), // age gate mode: yesno | dob
 }

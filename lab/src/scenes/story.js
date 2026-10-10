@@ -3,6 +3,8 @@ import '../look/panel.css'
 import * as hatchScene from './hatch.js'
 import { createPanel, panelParams, panelRanges } from '../look/panel.js'
 import { createStory } from '../story/story.js'
+import { createAgeGate } from '../access/agegate.js'
+import { flags } from '../flags.js'
 
 // slice 2 proof: three beats on one scroll, our own copy and character.
 //   fog   (2.5 screens) regime a: paper + tan, calm establishing walk, camera eases in with progress
@@ -34,7 +36,7 @@ export async function create(ctx) {
   const story = createStory(beats)
 
   const root = Object.assign(document.createElement('div'), { className: 'comic' })
-  root.innerHTML = beats.map((b) => `
+  root.innerHTML = `<h1 class="sr-only">The mapmaker</h1>` + beats.map((b) => `
     <section class="beat" data-beat="${b.id}" aria-label="${b.id}">
       <div class="panel" aria-hidden="true"></div>
       ${(b.insets ?? []).map((n) => `<div class="${n.cls}" aria-hidden="true"></div>`).join('')}
@@ -45,6 +47,16 @@ export async function create(ctx) {
   document.body.append(root)
   const $ = (s) => root.querySelector(s)
   for (const b of beats) b.el = root.querySelector(`[data-beat="${b.id}"]`)
+  // age gate (?gate=yesno|dob): the story is inert and the page can't scroll until it is passed
+  const gate = flags.gate ? createAgeGate({ mode: flags.gate, legalAge: 18 }) : null
+  if (gate) {
+    for (const b of beats) b.el.inert = true
+    document.documentElement.style.overflowY = 'hidden'
+    gate.passed.then(() => { for (const b of beats) b.el.inert = false; document.documentElement.style.overflowY = 'auto' })
+  }
+  const nightPlate = new THREE.Scene()                          // nothing to draw: the gate plate is all ink
+  // reduced motion: the ink stops boiling (story.js already drops the scroll smoothing)
+  const still = matchMedia('(prefers-reduced-motion: reduce)')
   const badge = { x: innerWidth * 0.68, y: innerHeight * 0.62, r: 34, visible: true }
   addEventListener('pointermove', (e) => { badge.x = e.clientX; badge.y = e.clientY })
   await document.fonts.ready
@@ -66,8 +78,15 @@ export async function create(ctx) {
     update: world.update,
     render(camera, t) {
       lastT = t
+      params.boilFps = still.matches ? 0 : 8
       const s = story.update()
       panel.clear(params)
+      if (gate?.open) {
+        panel.renderPanel('gate', nightPlate, cam, { ...params, env: false, sky: params.ink, panelStroke: 0 }, t, { panel: gate.el }, 0)
+        panel.renderOverlay(params, t, { boxes: gate.boxes(), badge: { ...badge, visible: false } }, 0)
+        panel.renderGrain(params, t, 0)
+        return
+      }
       for (const b of s.beats) {
         b.el.style.transform = `translateY(${b.offset}px)`        // the whole beat (panel + captions) slides
         b.el.style.visibility = b.visible ? 'visible' : 'hidden'

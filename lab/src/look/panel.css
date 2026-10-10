@@ -25,3 +25,17 @@
 .comic .inset.a { left: 7vw; top: 34vh; }
 .comic .inset.b { right: 6vw; top: 30vh; }
 @media (max-width: 640px) { .comic .inset { width: 40vw; } .comic .inset.a { left: 6vw; top: 52vh; } .comic .inset.b { right: 5vw; top: 22vh; } }
+/* age gate: night plate drawn by GL behind it (story.js), HTML on top for keyboard + screen readers */
+.agegate { font-family: 'Rounded', system-ui, sans-serif; position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 40px; pointer-events: auto; color: #f3f3f3; text-align: center; }
+.agegate[hidden] { display: none; }
+.agegate-title { margin: 0; font-weight: 800; font-size: clamp(32px, 7vw, 88px); line-height: 0.95; text-transform: uppercase; letter-spacing: 0.02em; max-width: 12ch; }
+.agegate-actions, .agegate-dob fieldset { display: flex; gap: 40px; border: 0; padding: 0; margin: 0; }
+.agegate-dob { display: grid; justify-items: center; gap: 28px; }
+.agegate-dob legend { margin-bottom: 18px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.agegate-dob label { display: grid; gap: 6px; font-weight: 700; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; }
+.agegate .box { font: 800 15px/1 'Rounded', system-ui, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: #151515; background: transparent; border: 0; padding: 16px 28px; cursor: pointer; text-align: center; }
+.agegate input.box { width: 3.2em; padding: 14px 10px; outline: none; }
+.agegate input.box[name="y"] { width: 5em; }
+.agegate .box:focus-visible { outline: 3px solid #f3f3f3; outline-offset: 6px; }
+.agegate-denied { margin: 0; font-weight: 700; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
