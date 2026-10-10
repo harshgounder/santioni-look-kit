@@ -2,7 +2,7 @@
 @font-face { font-family: 'Rounded'; src: url('/fonts/MPLUSRounded1c-ExtraBold.latin.woff2') format('woff2'); font-weight: 800; font-display: block; }
 @font-face { font-family: 'Rounded'; src: url('/fonts/MPLUSRounded1c-Bold.latin.woff2') format('woff2'); font-weight: 700; font-display: block; }
 
-.comic { position: fixed; inset: 0; pointer-events: none; font-family: 'Rounded', system-ui, sans-serif; color: #151515; }
+.comic { position: fixed; inset: 0; pointer-events: none; overflow: hidden; font-family: 'Rounded', system-ui, sans-serif; color: #151515; }
 .comic .panel { position: absolute; inset: 84px 48px 48px 48px; }
 .comic .caption { position: absolute; max-width: 30ch; padding: 14px 18px; font-weight: 800; font-size: 13px; line-height: 1.45; letter-spacing: 0.04em; text-transform: uppercase; }
 .comic .caption.tl { top: 112px; left: 80px; }
@@ -16,3 +16,7 @@
   .comic .pill { right: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { .comic { --boil: 0; } }
+
+/* story: each beat is a full-screen layer that the story module slides (translateY) */
+.comic .beat { position: absolute; inset: 0; will-change: transform; }
+.story-spacer { z-index: -1; }

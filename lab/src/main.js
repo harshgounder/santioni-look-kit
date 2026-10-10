@@ -5,6 +5,7 @@ const scenes = {
   smoke: () => import('./scenes/smoke.js'),
   hatch: () => import('./scenes/hatch.js'),
   panel: () => import('./scenes/panel.js'),
+  story: () => import('./scenes/story.js'),
 }
 
 async function createRenderer() {

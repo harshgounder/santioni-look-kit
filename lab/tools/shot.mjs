@@ -1,5 +1,5 @@
 // screenshot a lab scene in headless Brave and fail if the frame is blank
-// usage: node tools/shot.mjs [--scene smoke] [--backend webgl|webgpu] [--gpu sw|amd|nvidia] [--t 1.5] [--preset name] [--page] [--query panel] [--bench 200] [--out name] [--flags "--x --y"]
+// usage: node tools/shot.mjs [--scene smoke] [--backend webgl|webgpu] [--gpu sw|amd|nvidia] [--t 1.5] [--preset name] [--page] [--query panel] [--bench 200] [--scroll px] [--out name] [--flags "--x --y"]
 import { parseArgs } from 'node:util'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { createServer } from 'vite'
@@ -14,7 +14,8 @@ const { values: a } = parseArgs({
     preset: { type: 'string' },
     page: { type: 'boolean', default: false },
     query: { type: 'string', default: '' },
-    bench: { type: 'string' }, // frames to benchmark after the shot // extra query flags, e.g. 'panel'
+    bench: { type: 'string' }, // frames to benchmark after the shot
+    scroll: { type: 'string' }, // scroll the page to this y (px) and let the story settle first // extra query flags, e.g. 'panel'
     out: { type: 'string' },
     browser: { type: 'string', default: '/usr/bin/brave' },
     flags: { type: 'string', default: '' }, // extra browser args, space separated
@@ -58,6 +59,7 @@ for (let attempt = 1; attempt <= 2 && code !== 0; attempt++) try {
   page.on('pageerror', (e) => logs.push(`pageerror: ${e.message}`))
   await page.goto(url)
   await page.waitForFunction(() => window.__lab?.ready, { timeout: 30_000 })
+  if (a.scroll) { await page.evaluate((y) => scrollTo(0, y), +a.scroll); await new Promise((r) => setTimeout(r, 800)) }
   const lab = await page.evaluate(() => window.__lab)
   const webgpu = await page.evaluate(async () => {
     const adapter = await navigator.gpu?.requestAdapter()

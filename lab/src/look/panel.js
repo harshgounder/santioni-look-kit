@@ -13,7 +13,8 @@ const fragment = /* glsl */ `
 uniform sampler2D tScene, tBlue;
 uniform vec2 uRes;
 uniform float uDpr, uTime, uBoilFps, uScrollY, uGrain;
-uniform vec3 uInk, uPaper;
+uniform vec3 uInk, uPaper, uSky;
+uniform int uMode;                   // 0 = one panel (scissored), 1 = overlay boxes + badge, 2 = paper grain (multiply)
 uniform vec4 uPanel;                 // x, y, w, h in device px, y from the top
 uniform vec2 uPanelStroke;           // weight px, drift px
 uniform vec4 uBoxes[${MAX_BOXES}];
@@ -45,71 +46,85 @@ vec4 rect(vec4 r) { return vec4(r.x + r.z * 0.5, uRes.y - (r.y + r.w * 0.5), r.z
 void main() {
   vec2 p = gl_FragCoord.xy;
   float state = floor(uTime * uBoilFps);
-  vec3 col = uPaper;
 
-  vec4 pr = rect(uPanel);
-  float dp = sdBox(p - pr.xy, pr.zw);
-  if (dp < 0.0) {
-    vec4 fig = texture2D(tScene, vUv);
-    vec3 env = uPaper;
-    if (uEnv > 0.5) {
-      // our own "figure in the mist" plate: ink sky, a lumpy white fog bank rising from the horizon,
-      // dashed ground strokes, a hatched cast shadow. everything boils with the panel border.
-      float top = pr.y + pr.w, h = 2.0 * pr.w;               // panel top (GL y) and height
-      float yRel = (top - p.y) / h;                          // 0 at panel top .. 1 at bottom
-      float x = (p.x - (pr.x - pr.z)) / uDpr;                // CSS px from the panel's left edge
-      // the fog rises in a mass behind the figure so the figure always reads against white (silhouette rule)
-      float fx = (uShadow.x - (pr.x - pr.z)) / uDpr, fw = 2.6 * uShadow.z / uDpr;
-      float peak = uFogPeak * exp(-pow((x - fx) / max(fw, 1.0), 2.0));
-      float edge = uHorizon - uFogAmp * (0.35 + fbm(vec2(x / uFogScale, state * 0.37))) - peak;
-      float sky = 1.0 - aastep(edge, yRel);                  // 1 above the fog edge
-      env = mix(uPaper, uInk, sky);
-      float gy = (yRel - uHorizon) * h / uDpr;               // CSS px below the horizon
-      if (gy > 0.0) {
-        float rows = floor(gy / 26.0);
-        float lineD = abs(mod(gy, 26.0) - 13.0);             // a stroke every 26 px
-        float dash = step(0.45, noise(vec2(x * 0.03 + rows * 5.1, rows + state * 0.21)));
-        float w = 1.0 + 0.8 * noise(vec2(x * 0.05, rows + state));
-        env = mix(env, uInk, (1.0 - aastep(w, lineD)) * dash * step(1.0, rows));
-      }
-      vec2 sp = vec2(uShadow.x, uRes.y - uShadow.y);
-      vec2 q = (p - sp) / vec2(uShadow.z, uShadow.z * 0.16);
-      float inEll = 1.0 - aastep(1.0, length(q) + (noise(vec2(atan(q.y, q.x) * 3.0, state)) - 0.5) * 0.15);
-      float stripe = abs(mod(p.y / uDpr, 4.0) - 2.0);        // 2 px lines every 4 px (D5 floor shadow)
-      float taper = 1.0 - abs(q.x);
-      env = mix(env, uInk, inEll * (1.0 - aastep(0.4 + 1.2 * taper, stripe)));
-    }
-    col = mix(env, fig.rgb, fig.a);
+  if (uMode == 2) {
+    // paper grain, multiplied over the finished frame (blend = multiply), in screen (sRGB) values:
+    // white * (1 - grain * 0.5) on average, 0.09 -> #F3F3F3. one noise texel per device pixel, moving with the page.
+    float g = texture2D(tBlue, (p + vec2(0.0, uScrollY * uDpr)) / 128.0).r;
+    gl_FragColor = vec4(vec3(1.0 - uGrain * g), 1.0);
+    return;
   }
-  float ink = stroke(dp, p.x + p.y, uPanelStroke, state, 0.0);
+
+  vec3 col = uPaper;
+  float ink = 0.0, covered = 0.0;
+  if (uMode == 0) {
+    covered = 1.0;
+    vec4 pr = rect(uPanel);
+    float dp = sdBox(p - pr.xy, pr.zw);
+    if (dp < 0.0) {
+      vec4 fig = texture2D(tScene, vUv);
+      vec3 env = uPaper;
+      if (uEnv > 0.5) {
+        // our own "figure in the mist" plate: sky (ink or a colour ground), a lumpy white fog bank rising from
+        // the horizon, dashed ground strokes, a hatched cast shadow. everything boils with the panel border.
+        float top = pr.y + pr.w, h = 2.0 * pr.w;               // panel top (GL y) and height
+        float yRel = (top - p.y) / h;                          // 0 at panel top .. 1 at bottom
+        float x = (p.x - (pr.x - pr.z)) / uDpr;                // CSS px from the panel's left edge
+        // the fog rises in a mass behind the figure so the figure always reads against white (silhouette rule)
+        float fx = (uShadow.x - (pr.x - pr.z)) / uDpr, fw = 2.6 * uShadow.z / uDpr;
+        float peak = uFogPeak * exp(-pow((x - fx) / max(fw, 1.0), 2.0));
+        float edge = uHorizon - uFogAmp * (0.35 + fbm(vec2(x / uFogScale, state * 0.37))) - peak;
+        float sky = 1.0 - aastep(edge, yRel);                  // 1 above the fog edge
+        env = mix(uPaper, uSky, sky);
+        float gy = (yRel - uHorizon) * h / uDpr;               // CSS px below the horizon
+        if (gy > 0.0) {
+          float rows = floor(gy / 26.0);
+          float lineD = abs(mod(gy, 26.0) - 13.0);             // a stroke every 26 px
+          float dash = step(0.45, noise(vec2(x * 0.03 + rows * 5.1, rows + state * 0.21)));
+          float w = 1.0 + 0.8 * noise(vec2(x * 0.05, rows + state));
+          env = mix(env, uInk, (1.0 - aastep(w, lineD)) * dash * step(1.0, rows));
+        }
+        if (uShadow.z > 0.0) {
+          vec2 sp = vec2(uShadow.x, uRes.y - uShadow.y);
+          vec2 q = (p - sp) / vec2(uShadow.z, uShadow.z * 0.16);
+          float inEll = 1.0 - aastep(1.0, length(q) + (noise(vec2(atan(q.y, q.x) * 3.0, state)) - 0.5) * 0.15);
+          float stripe = abs(mod(p.y / uDpr, 4.0) - 2.0);      // 2 px lines every 4 px (D5 floor shadow)
+          float taper = 1.0 - abs(q.x);
+          env = mix(env, uInk, inEll * (1.0 - aastep(0.4 + 1.2 * taper, stripe)));
+        }
+      } else {
+        env = uSky;                                            // plain ground (paper, ink or a colour field)
+      }
+      col = mix(env, fig.rgb, fig.a);
+    }
+    ink = stroke(dp, p.x + p.y, uPanelStroke, state, 0.0);
+  }
 
   for (int i = 0; i < ${MAX_BOXES}; i++) {
     if (i >= uBoxCount) break;
     vec4 br = rect(uBoxes[i]);
     float db = sdBox(p - br.xy, br.zw);
-    if (db < 0.0) { col = uPaper; ink = 0.0; }
-    ink = max(ink, stroke(db, p.x + p.y, uBoxStroke, state, float(i + 1) * 11.0));
+    if (db < 0.0) { col = uPaper; ink = 0.0; covered = 1.0; }
+    float sb = stroke(db, p.x + p.y, uBoxStroke, state, float(i + 1) * 11.0);
+    ink = max(ink, sb); covered = max(covered, sb);
   }
-  if (uBadge.w > 0.5) {
+  if (uMode == 1 && uBadge.w > 0.5) {
     vec2 c = vec2(uBadge.x, uRes.y - uBadge.y);
     float dc = length(p - c) - uBadge.z;
-    if (dc < 0.0) { col = uPaper; ink = 0.0; }
-    ink = max(ink, stroke(dc, atan(p.y - c.y, p.x - c.x) * uBadge.z, uBoxStroke, state, 77.0));
+    if (dc < 0.0) { col = uPaper; ink = 0.0; covered = 1.0; }
+    float sc = stroke(dc, atan(p.y - c.y, p.x - c.x) * uBadge.z, uBoxStroke, state, 77.0);
+    ink = max(ink, sc); covered = max(covered, sc);
   }
+  if (uMode == 1 && covered < 0.01) discard;                   // overlay only touches its shapes
   col = mix(col, uInk, ink);
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
-
-  // paper grain, applied in screen (sRGB) values so the art-bible numbers hold: white * (1 - grain * 0.5) on
-  // average, 0.09 -> #F3F3F3. one noise texel per device pixel, moving with the page.
-  float g = texture2D(tBlue, (p + vec2(0.0, uScrollY * uDpr)) / 128.0).r;
-  gl_FragColor.rgb *= 1.0 - uGrain * g;
 }
 `
 
 export const panelParams = {
   panelStroke: 4.5, panelDrift: 2.5, boxStroke: 3.5, boxDrift: 1.5, grain: 0.09, ink: '#151515', paper: '#ffffff',
-  env: true, horizon: 0.78, fogAmp: 0.32, fogScale: 140, fogPeak: 0.5,
+  env: true, horizon: 0.78, fogAmp: 0.32, fogScale: 140, fogPeak: 0.5, sky: '#151515',
 }
 export const panelRanges = {
   panelStroke: { min: 0, max: 12 }, horizon: { min: 0.3, max: 1 }, fogAmp: { min: 0, max: 0.8 }, fogScale: { min: 20, max: 600 }, fogPeak: { min: 0, max: 1 }, panelDrift: { min: 0, max: 8 }, boxStroke: { min: 0, max: 10 }, boxDrift: { min: 0, max: 6 }, grain: { min: 0, max: 0.3 },
@@ -117,7 +132,6 @@ export const panelRanges = {
 
 export function createPanel(renderer) {
   const size = renderer.getDrawingBufferSize(new THREE.Vector2())
-  const target = new THREE.WebGLRenderTarget(size.x, size.y, { samples: 4, type: THREE.HalfFloatType }) // alpha = figure mask
   const blue = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}tex/bluenoise128.png`)
   blue.wrapS = blue.wrapT = THREE.RepeatWrapping
   blue.minFilter = blue.magFilter = THREE.NearestFilter
@@ -126,9 +140,9 @@ export function createPanel(renderer) {
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
     fragmentShader: fragment,
     uniforms: {
-      tScene: { value: target.texture }, tBlue: { value: blue }, uRes: { value: size }, uDpr: { value: 1 },
+      tScene: { value: null }, tBlue: { value: blue }, uRes: { value: size }, uDpr: { value: 1 },
       uTime: { value: 0 }, uBoilFps: { value: 8 }, uScrollY: { value: 0 }, uGrain: { value: 0.09 },
-      uInk: { value: new THREE.Color() }, uPaper: { value: new THREE.Color() },
+      uInk: { value: new THREE.Color() }, uPaper: { value: new THREE.Color() }, uSky: { value: new THREE.Color() }, uMode: { value: 0 },
       uPanel: { value: new THREE.Vector4() }, uPanelStroke: { value: new THREE.Vector2() },
       uBoxes: { value: Array.from({ length: MAX_BOXES }, () => new THREE.Vector4()) }, uBoxCount: { value: 0 },
       uBoxStroke: { value: new THREE.Vector2() }, uBadge: { value: new THREE.Vector4() },
@@ -146,30 +160,76 @@ export function createPanel(renderer) {
   const postCam = new THREE.Camera()
 
   const toPx = (el, dpr, v) => { const r = el.getBoundingClientRect(); return v.set(r.left * dpr, r.top * dpr, r.width * dpr, r.height * dpr) }
-
-  // layout = { panel: Element, boxes: Element[], badge: { x, y, r, visible }, shadow: { x, y, w } in CSS px }
-  function render(scene, camera, p, t, layout, scrollY = 0) {
-    renderer.getDrawingBufferSize(size)
-    if (target.width !== size.x || target.height !== size.y) target.setSize(size.x, size.y)
-    const dpr = renderer.getPixelRatio(), u = material.uniforms
-    u.uDpr.value = dpr; u.uTime.value = t; u.uBoilFps.value = p.boilFps ?? 8; u.uScrollY.value = scrollY; u.uGrain.value = p.grain
-    u.uInk.value.set(p.ink); u.uPaper.value.set(p.paper)
-    toPx(layout.panel, dpr, u.uPanel.value)
-    u.uPanelStroke.value.set(p.panelStroke, p.panelDrift); u.uBoxStroke.value.set(p.boxStroke, p.boxDrift)
-    layout.boxes.slice(0, MAX_BOXES).forEach((el, i) => toPx(el, dpr, u.uBoxes.value[i]))
-    u.uBoxCount.value = Math.min(layout.boxes.length, MAX_BOXES)
-    const b = layout.badge
-    u.uBadge.value.set(b.x * dpr, b.y * dpr, b.r * dpr, b.visible ? 1 : 0)
-    u.uEnv.value = p.env ? 1 : 0; u.uHorizon.value = p.horizon; u.uFogAmp.value = p.fogAmp; u.uFogScale.value = p.fogScale; u.uFogPeak.value = p.fogPeak
-    const sh = layout.shadow ?? { x: 0, y: 0, w: 0 }
-    u.uShadow.value.set(sh.x * dpr, sh.y * dpr, sh.w * dpr)
-    // the figure renders over a transparent clear so its alpha masks the environment
-    const bg = scene.background; if (p.env) scene.background = null
-    renderer.setClearColor(0x000000, 0)
-
-    renderer.setRenderTarget(target); renderer.render(scene, camera)
-    scene.background = bg
-    renderer.setRenderTarget(null); renderer.render(post, postCam)
+  const targets = new Map()                              // one render target per panel key
+  const targetFor = (key) => {
+    let t = targets.get(key)
+    if (!t) { t = new THREE.WebGLRenderTarget(size.x, size.y, { samples: 4, type: THREE.HalfFloatType }); targets.set(key, t) }
+    if (t.width !== size.x || t.height !== size.y) t.setSize(size.x, size.y)
+    return t
   }
-  return { render }
+  const u = material.uniforms
+  // several passes build one frame, so nothing may clear the canvas between them (three.js clears by default)
+  renderer.autoClear = false
+  function common(p, t, scrollY) {
+    renderer.getDrawingBufferSize(size)
+    const dpr = renderer.getPixelRatio()
+    u.uDpr.value = dpr; u.uTime.value = t; u.uBoilFps.value = p.boilFps ?? 8; u.uScrollY.value = scrollY; u.uGrain.value = p.grain
+    u.uInk.value.set(p.ink); u.uPaper.value.set(p.paper); u.uSky.value.set(p.sky ?? p.ink)
+    u.uPanelStroke.value.set(p.panelStroke, p.panelDrift); u.uBoxStroke.value.set(p.boxStroke, p.boxDrift)
+    return dpr
+  }
+  function setBoxes(els, dpr) {
+    els.slice(0, MAX_BOXES).forEach((el, i) => toPx(el, dpr, u.uBoxes.value[i]))
+    u.uBoxCount.value = Math.min(els.length, MAX_BOXES)
+  }
+  const draw = () => { renderer.setRenderTarget(null); renderer.render(post, postCam) }
+
+  // one beat: its 3D scene inside its panel element, its environment and its caption boxes (scissored to the panel)
+  function renderPanel(key, scene, camera, p, t, { panel, boxes = [], shadow }, scrollY = 0) {
+    const dpr = common(p, t, scrollY)
+    const r = panel.getBoundingClientRect()
+    if (r.bottom < -40 || r.top > innerHeight + 40) return false
+    const target = targetFor(key)
+    const bg = scene.background; scene.background = null   // the compositor owns the background, always
+    renderer.setClearColor(0x000000, 0)                   // figure alpha masks the environment / colour ground
+    renderer.setRenderTarget(target); renderer.clear(); renderer.render(scene, camera)
+    scene.background = bg
+    u.tScene.value = target.texture; u.uMode.value = 0
+    toPx(panel, dpr, u.uPanel.value); setBoxes(boxes, dpr)
+    u.uEnv.value = p.env ? 1 : 0; u.uHorizon.value = p.horizon; u.uFogAmp.value = p.fogAmp; u.uFogScale.value = p.fogScale; u.uFogPeak.value = p.fogPeak
+    const sh = shadow ?? { x: 0, y: 0, w: 0 }
+    u.uShadow.value.set(sh.x * dpr, sh.y * dpr, sh.w * dpr)
+    const m = 24 * dpr                                     // room for the stroke drift around the panel
+    renderer.setScissorTest(true)
+    renderer.setScissor((r.left * dpr - m) / dpr, (size.y - r.bottom * dpr - m) / dpr, (r.width * dpr + 2 * m) / dpr, (r.height * dpr + 2 * m) / dpr)
+    draw()
+    renderer.setScissorTest(false)
+    return true
+  }
+  // fixed UI on top of every panel: nav pill, badge
+  function renderOverlay(p, t, { boxes = [], badge }, scrollY = 0) {
+    const dpr = common(p, t, scrollY)
+    setBoxes(boxes, dpr)
+    u.uBadge.value.set(badge.x * dpr, badge.y * dpr, badge.r * dpr, badge.visible ? 1 : 0)
+    u.uMode.value = 1; draw()
+  }
+  // paper grain over the finished frame
+  const grainBlend = { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.DstColorFactor, blendDst: THREE.ZeroFactor }
+  function renderGrain(p, t, scrollY = 0) {
+    common(p, t, scrollY)
+    Object.assign(material, grainBlend); u.uMode.value = 2; draw()
+    material.blending = THREE.NormalBlending
+  }
+  function clear(p) {
+    renderer.setRenderTarget(null); renderer.setClearColor(new THREE.Color(p.paper), 1); renderer.clear()
+  }
+
+  // the old single-panel call, kept for scenes/panel.js
+  function render(scene, camera, p, t, layout, scrollY = 0) {
+    clear(p)
+    renderPanel('main', scene, camera, p, t, { panel: layout.panel, boxes: layout.boxes.filter((b) => !b.classList.contains('pill')), shadow: layout.shadow }, scrollY)
+    renderOverlay(p, t, { boxes: layout.boxes.filter((b) => b.classList.contains('pill')), badge: layout.badge }, scrollY)
+    renderGrain(p, t, scrollY)
+  }
+  return { render, renderPanel, renderOverlay, renderGrain, clear }
 }
