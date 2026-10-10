@@ -1,5 +1,5 @@
 // screenshot a lab scene in headless Brave and fail if the frame is blank
-// usage: node tools/shot.mjs [--scene smoke] [--backend webgl|webgpu] [--gpu sw|amd|nvidia] [--t 1.5] [--preset name] [--page] [--query panel] [--out name] [--flags "--x --y"]
+// usage: node tools/shot.mjs [--scene smoke] [--backend webgl|webgpu] [--gpu sw|amd|nvidia] [--t 1.5] [--preset name] [--page] [--query panel] [--bench 200] [--out name] [--flags "--x --y"]
 import { parseArgs } from 'node:util'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { createServer } from 'vite'
@@ -13,7 +13,8 @@ const { values: a } = parseArgs({
     t: { type: 'string', default: '1.5' },
     preset: { type: 'string' },
     page: { type: 'boolean', default: false },
-    query: { type: 'string', default: '' }, // extra query flags, e.g. 'panel'
+    query: { type: 'string', default: '' },
+    bench: { type: 'string' }, // frames to benchmark after the shot // extra query flags, e.g. 'panel'
     out: { type: 'string' },
     browser: { type: 'string', default: '/usr/bin/brave' },
     flags: { type: 'string', default: '' }, // extra browser args, space separated
@@ -90,8 +91,9 @@ try {
   await mkdir('shots', { recursive: true })
   await writeFile(`shots/${name}.png`, Buffer.from(png, 'base64'))
 
+  const bench = a.bench ? await page.evaluate((n) => window.__lab.bench(n), +a.bench) : undefined
   const blank = stats.drawn < 1 || stats.std < 2
-  console.log(JSON.stringify({ name, ...lab, webgpuAdapter: webgpu, ...stats, blank }, null, 1))
+  console.log(JSON.stringify({ name, ...lab, webgpuAdapter: webgpu, ...stats, blank, bench }, null, 1))
   if (logs.length) console.log(logs.join('\n'))
   code = blank ? 1 : 0
 } catch (e) {

@@ -56,6 +56,20 @@ const lab = (window.__lab = {
   frames: 0,
   ready: false,
   capture: (t = flags.t ?? 0) => (frame(t), renderer.domElement.toDataURL('image/png')),
+  // ms per frame with the GPU finished each time (WebGL: 1-pixel readback; WebGPU: queue done)
+  async bench(n = 200) {
+    renderer.setAnimationLoop(null)
+    const gl = renderer.isWebGPURenderer ? null : renderer.getContext()
+    const px = new Uint8Array(4)
+    const sync = gl ? async () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px)
+      : renderer.backend.isWebGPUBackend ? () => renderer.backend.device.queue.onSubmittedWorkDone()
+      : async () => { const c = renderer.backend.gl; c.readPixels(0, 0, 1, 1, c.RGBA, c.UNSIGNED_BYTE, px) }
+    for (let i = 0; i < 20; i++) { frame(i / 60); await sync() }        // warm-up (shader compile)
+    const ms = []
+    for (let i = 0; i < n; i++) { const t0 = performance.now(); frame(1 + i / 60); await sync(); ms.push(performance.now() - t0) }
+    ms.sort((a, b) => a - b)
+    return { n, median: +ms[n >> 1].toFixed(2), p90: +ms[Math.floor(n * 0.9)].toFixed(2) }
+  },
 })
 
 renderer.setAnimationLoop((ms) => {

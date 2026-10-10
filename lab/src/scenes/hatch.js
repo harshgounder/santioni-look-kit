@@ -2,13 +2,15 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { createHatch, hatchParams, hatchRanges } from '../look/hatch.js'
 
+// GLSL material on WebGLRenderer, TSL material on WebGPURenderer (same params, same update API)
+
 // S1b: the hatch look on a walking test character (three.js example models, local only, never shipped)
 export const params = { ...hatchParams, model: 'Xbot', clip: 'walk', animate: true, pose: 0.4 }
 export const ranges = { ...hatchRanges, model: { options: { Xbot: 'Xbot', Soldier: 'Soldier' } }, pose: { min: 0, max: 2 } }
 
 export async function create({ renderer, camera }) {
   const scene = new THREE.Scene()
-  const hatch = createHatch()
+  const hatch = renderer.isWebGPURenderer ? (await import('../look/hatch-tsl.js')).createHatch() : createHatch()
   const gltf = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/${params.model}.glb`)
   const model = gltf.scene
   const hulls = []
@@ -27,6 +29,7 @@ export async function create({ renderer, camera }) {
     o.parent.add(hull)
   }
   scene.add(model)
+  const skinTarget = hulls[0]?.[0] ?? model // a skinned mesh: its world scale converts outline px to local units
 
   const mixer = new THREE.AnimationMixer(model)
   const clip = THREE.AnimationClip.findByName(gltf.animations, params.clip) ?? gltf.animations[0]
@@ -42,7 +45,7 @@ export async function create({ renderer, camera }) {
     update(t) {
       scene.background = new THREE.Color(params.paper)
       mixer.setTime(params.animate ? t : params.pose)
-      hatch.update(params, t, renderer.getDrawingBufferSize(size))
+      hatch.update(params, t, renderer.getDrawingBufferSize(size), { camera, target: skinTarget })
     },
   }
 }

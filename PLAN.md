@@ -1,6 +1,6 @@
 # santioni look kit, PLAN v6 (2026-10-10)
 
-status: research done (`research/SYNTHESIS.md`). GO on v6 given 2026-10-10. S1a in progress.
+status (2026-10-10): S1a, S1b, A1, M1 (live capture v2), S1c done. next: STOP + show slice-1 results, then S2.
 older plans: `archive/PLAN.v1..v5.md` (v4.1 holds the original element breakdown, interpretations and user answers).
 
 ## goal (unchanged)
