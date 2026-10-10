@@ -41,7 +41,8 @@ for f in HANDOFF-2026-10-10.md STATE-LEDGER.md art/ART-BIBLE.md art/SOUND-BIBLE.
   lab/tools/measure.py lab/tools/gate_selftest.py lab/tools/beats.mjs lab/tools/test-sound.mjs lab/tools/test-hold.mjs \
   lab/tools/test-agegate.mjs lab/tools/test-resize.mjs tools/sound/build_sound.py tools/sound/build_vo.py tools/audio_measure.py \
   lab/tools/inset-probe.mjs lab/tools/probe-story.mjs lab/tools/test_trail_rate.py lab/tools/shot.mjs \
-  lab/tools/swim-probe.mjs lab/tools/test-longrun.mjs lab/tools/retarget-probe.mjs THIRD-PARTY-NOTICES.md; do
+  lab/tools/swim-probe.mjs lab/tools/test-longrun.mjs lab/tools/retarget-probe.mjs THIRD-PARTY-NOTICES.md \
+  lab/tools/gate_beats.py art/GATE-RESULTS.md; do
   [ -f "$f" ] && ok "file $f" || bad "missing $f"
 done
 chk "manifest has exactly 28 sounds (6 loops, 16 one-shots, 6 voice clips)" "[ \$(python3 -c 'import json;print(len(json.load(open(\"lab/public/audio/manifest.json\"))[\"sounds\"]))') -eq 28 ]"
@@ -66,8 +67,12 @@ if [ "$1" != "--quick" ]; then
   run test-longrun "PASS marks unchanged after 1 h and 100 h"
   out=$(cd lab && timeout 900 node tools/retarget-probe.mjs 2>&1 | tail -1)   # needs local test files; SKIP on a fresh clone
   echo "$out" | grep -qE '^(PASS|SKIP)' && ok "retarget-probe: $out" || bad "retarget-probe: $out"
-  out=$(cd lab && timeout 900 node tools/beats.mjs --dead 2.5 2>&1 | grep -cE '^live')
+  out=$(cd lab && timeout 900 node tools/beats.mjs --dead 2.5 --at 0.1,0.5,0.9 --out shots/gate-beats 2>&1 | grep -cE '^live')
   [ "$out" = "5" ] && ok "beats.mjs: 5/5 beats live (title fog night red map)" || bad "beats.mjs: $out/5 live"
+  # art gate v2 on those frames + two figure-only renders (art/GATE-RESULTS.md)
+  (cd lab && node tools/shot.mjs --scene hatch --gpu nvidia --t 0.3 --out gate-figure-0.3 && node tools/shot.mjs --scene hatch --gpu nvidia --t 0.9 --out gate-figure-0.9) >/dev/null 2>&1
+  out=$(python3 -I lab/tools/gate_beats.py lab/shots/gate-beats lab/shots/gate-figure-0.3.png lab/shots/gate-figure-0.9.png 2>&1 | tail -1)
+  echo "$out" | grep -q '^PASS' && ok "art gate v2 on every beat + figure: $out" || bad "art gate: $out"
 fi
 echo "== $pass passed, $fail failed"
 exit $((fail > 0))

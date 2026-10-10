@@ -35,7 +35,9 @@ const beats = [
     cam: (k) => [0, 1.0, 3.9, 0.9],
     sound: { 'drone-low': 0.3, wind: 0.5, 'fog-air': 0.2 } },
   { id: 'fog', screens: 2.5, caption: script.beats.fog,
-    look: (p, k) => ({ ...p, horizon: 0.78, fogPeak: 0.5, sky: p.ink }),
+    // fogAmp 0.46 (panel default 0.32): the ink sky made this calm beat 33-41% black in-panel, over the regime-a
+    // band 25-33 (gate v2, lab/tools/gate_beats.py); a sweep put 0.44-0.5 inside it at 0.1/0.5/0.9 of the beat
+    look: (p, k) => ({ ...p, horizon: 0.78, fogPeak: 0.5, fogAmp: 0.46, sky: p.ink }),
     // sound (audio/storysound.js): loop gains, scaled by the beat's share of the screen; steps = footsteps
     // bed mix per beat as played: -24 +- 3 LUFS, about 6 dB under the voice (sound bible 3; measured by test-sound)
     sound: { 'drone-low': 0.36, 'fog-air': 0.45, wind: 0.4, steps: 1 },
@@ -51,8 +53,11 @@ const beats = [
   { id: 'night', screens: 1.25, caption: script.beats.night,
     // the night plate: gouge cuts close in from below until the panel is solid ink (reference 10400-10850);
     // the figure fades out as they rise, the beat ends as an environment plate
+    // ramp: the top rows get 0.8 less tone than the bottom (look/panel.js), so -0.55 + 2.94k closes the top at
+    // k = 0.8 and holds a clean night plate for the last fifth. with 2.1k the top was still open at 0.9 (86% ink)
+    // when the red panel slid in: the story never showed its night plate (gate v2)
     look: (p, k) => ({ ...p, env: false, sky: p.paper,
-      ground: { type: 'gouge', amount: 1, tone: -0.55 + 2.1 * k, seed: 5 } }),
+      ground: { type: 'gouge', amount: 1, tone: -0.55 + 2.94 * k, seed: 5 } }),
     sound: { 'drone-low': 0.45, night: (k) => 0.2 + 0.3 * k, wind: (k) => 0.3 * (1 - k), steps: (k) => 1 - k },
     cam: (k) => [0, 1.0, 3.4, 0.9] },
   { id: 'red', screens: 2, caption: script.beats.red,

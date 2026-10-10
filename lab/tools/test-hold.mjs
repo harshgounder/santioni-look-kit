@@ -4,7 +4,9 @@
 // shots: shots/hold-0.png, hold-50.png, hold-100.png
 import puppeteer from 'puppeteer-core'
 import { createServer } from 'vite'
+import { mkdirSync } from 'node:fs'
 const root = new URL('..', import.meta.url).pathname
+mkdirSync(`${root}shots`, { recursive: true })   // git-ignored: absent on a fresh clone (found by a fresh-clone run)
 const server = await createServer({ root, logLevel: 'error', server: { port: 0 } })
 await server.listen()
 const browser = await puppeteer.launch({ executablePath: '/usr/bin/brave', headless: true, args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist'],

@@ -23,7 +23,7 @@ rule after any compaction: run `bash tools/verify_state.sh` (full, ~10 min) or `
 | titles: display face Gloock (OFL) chosen BY MEASUREMENT vs the reference (not Caacupe One / Libre Caslon Condensed, which the audit suggested); letters painted in GL, h1 real | logs/LOG.md 2026-10-11; lab/public/fonts/Gloock-Regular.latin.woff2 |
 | ground marks: gouge (night dissolve, carves the figure), wood grain (red), dry brush (title sky, only on dark pixels) | commit ca77df4 |
 | art gate = lab/tools/measure.py v2: grey areas of marks <= 6, largest crossing region <= 12, figure-only coarse_share <= 25, regime bands for black/solid | `python3 -I lab/tools/gate_selftest.py` -> PASSED (5/5); art/ART-BIBLE.md section 4 |
-| tests at the last full run (2026-10-11, 66/66; + retarget-probe): test-sound 29/29, test-hold 11/11, test-agegate 12/12, test-resize PASS, probe-story 12/12, inset-probe PASS at dpr 1, 2 and after a resize, swim-probe PASS, test-longrun PASS, trail rate PASS, beats 5/5 live | verify_state.sh |
+| tests at the last full run (2026-10-11, 69/69; + retarget-probe, art gate v2): test-sound 29/29, test-hold 11/11, test-agegate 12/12, test-resize PASS, probe-story 12/12, inset-probe PASS at dpr 1, 2 and after a resize, swim-probe PASS, test-longrun PASS, trail rate PASS, beats 5/5 live | verify_state.sh |
 | slice-1 review #7 + #6 FIXED: insets render into their own inset-sized target (look/panel.js insetFor), line density scaled by inset height; outline = CSS px x pixel ratio against the ACTUAL target, set per draw (bindOutline, GLSL + TSL). before: outline 0.55-1.64 CSS px, moire; after: 3.1-3.3 at dpr 1 AND 2 (canvas view reads ~3 for outline 4.4, so they match) | lab/tools/inset-probe.mjs (fails on the old code: outline 1.64 / 0.89) |
 | #16 FIXED: shot.mjs --dpr; exit 2 on page/console error, model fallback or missing preset (--allow-fallback); main.js preset check by content type (a missing preset used to hang the page) | LOG 2026-10-11 |
 | #9 FIXED: codex_img.sh v2 exits non-zero on codex failure / no image, archives an old PROMPT.png to .vN first | tested with a fake codex (LOG) |
@@ -34,12 +34,13 @@ rule after any compaction: run `bash tools/verify_state.sh` (full, ~10 min) or `
 | #5 FIXED: sleeve rings by parallel transport (twist R 118.7 / L 45.8 deg -> 0); both character glbs rebuilt from the CC0 recipe; stride still 1.081 m/s | dress.py prints SLEEVE TWIST on every build |
 | reviewer pass on de0c4b1: inset rect snapped to device px; inset-probe --resize (test-resize alone passed with setSize removed); shot.mjs load-time errors + preset typo exit 2 | LOG 2026-10-11 |
 | #8 FIXED: retargetFromRest (same rules as art/character/retarget.py) replaces copy-by-name; presets + hatch default use the shipped mapmaker-walk; the borrowed-walk test preset is hatch.borrowed-local | lab/tools/retarget-probe.mjs: 1.5 cm median / 2.0 cm max vs the Blender bake (local only) |
+| art gate v2 run on every beat + figure (first time): 3 fails fixed (fog fogAmp 0.46, night ramp 2.94k); all pass; runs inside verify_state | art/GATE-RESULTS.md, lab/tools/gate_beats.py |
+| fresh clone from GitHub passes the verifier (after the test-hold shots/ fix) | LOG 2026-10-11 FRESH-CLONE |
 | #15 FIXED: probe-story asserts the 0.5-per-60fps-frame smoothing at 30/60/120/144 Hz with synthetic timestamps + reduced motion; story.js clamps dt >= 0 (an older timestamp pushed the position AWAY from the target: 4 checks fail on the old code) | probe-story 12/12 |
 
 ## 2. NOT done (do not believe a summary that says otherwise)
 
 - slice-1 review fixes: ALL 17 closed 2026-10-11 (#12, #13 in measure v2; the rest in section 1).
-- after those: re-run gate v2 on every beat + figure-only render and record the numbers.
 - visual audit fix #3: the character (hood, robe trail, face detail, arm swing; head reads bald from below in the red beat).
 - slice 2 remaining: crumble transition, product carousel, glass refraction.
 - upgrades: GPU quality tiers, panels that pop into 3D, DOM text mirror/WebVTT, hatch direction from a baked attribute, smoothed-normal outlines/Sobel inner lines, SVG engraver, WebGPU compositor, three.js r187 (due 2026-10-21) re-test at dpr 1 and 2, easing table from the reference bundle into story.js.
@@ -54,7 +55,7 @@ rule after any compaction: run `bash tools/verify_state.sh` (full, ~10 min) or `
 | "Kokoro is outdated, switched" | no: kept, verified Elo 1065 +-11 on Artificial Analysis (tied best commercial open weights that fit); Step Audio EditX (1097) is 3.5 B params, does not fit |
 | "ctc-forced-aligner for VO timings" | no: its default model is CC-BY-NC; Kokoro's own timestamps are used |
 | "red bed mix -22.6 passed" | that was a lucky 4 s window; the true mix was -19.5 until motif went to 0.6 |
-| "all D5 gates passed" (before 2026-10-11) | measured by gate v1, which had holes; re-run with v2 is still TODO for the beats |
+| "all D5 gates passed" (before 2026-10-11) | measured by gate v1, which had holes; the v2 re-run FAILED 3 frames (fog, night), fixed, see art/GATE-RESULTS.md |
 | "the map beat passes solid share" | no: 77-79 vs 85-91, a deliberate choice by eye (engraved band) |
 | "title plate black 88-100%" | no: live reference frame ~67%; ours 66.5% in-panel (the 88-100 came from crops) |
 | "speed 0.92 VO" | no: 1.0 |
