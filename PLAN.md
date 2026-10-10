@@ -1,6 +1,6 @@
 # santioni look kit, PLAN v6 (2026-10-10)
 
-status (2026-10-10): slice 1 done (S1a S1b A1 M1 S1c S2 S3 S4 + mist plate). next: slice 2, starting with the scroll story module.
+status (2026-10-10, after the post-compaction recheck): slice 1 done (S1a S1b A1 M1 S1c S2 S3 S4 + mist plate). slice 2 done: #1 scroll story, #2 insets, #3 age gate + a11y, #4 ink trail. next: slice 2 #5 hold interaction, then sound/VO, titles, crumble, carousel, glass. full open list in HANDOFF.
 older plans: `archive/PLAN.v1..v5.md` (v4.1 holds the original element breakdown, interpretations and user answers).
 
 ## goal (unchanged)

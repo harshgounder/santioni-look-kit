@@ -31,8 +31,13 @@ export async function create({ renderer, camera }) {
   const scene = new THREE.Scene()
   const hatch = renderer.isWebGPURenderer ? (await import('../look/hatch-tsl.js')).createHatch() : createHatch()
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-  const gltf = await loader.loadAsync(modelUrl(params.model))
-  const animations = gltf.animations.length ? gltf.animations : (await loader.loadAsync(modelUrl(params.animSource))).animations
+  // the test models and the local walk bake are git-ignored: on a fresh clone fall back to our committed
+  // character, standing in its bind pose when no walk clip is found
+  const tryLoad = (name) => loader.loadAsync(modelUrl(name)).catch(() => (console.warn(`model ${name} missing (local only), skipped`), null))
+  let gltf = await tryLoad(params.model)
+  if (!gltf) { params.model = 'mapmaker'; gltf = await loader.loadAsync(modelUrl('mapmaker')) }
+  const animations = gltf.animations.length ? gltf.animations : (await tryLoad(params.animSource))?.animations ?? []
+  if (!animations.length) params.rest = true
   const model = gltf.scene
   const hulls = []
   model.traverse((o) => {
@@ -53,10 +58,14 @@ export async function create({ renderer, camera }) {
   scene.add(model)
   const skinTarget = hulls[0]?.[0] ?? model // a skinned mesh: its world scale converts outline px to local units
 
+  // rest pose = the bones' transforms as loaded (glTF rest). skeleton.pose() is not used: it treats the root
+  // bone's world matrix as local and drops the armature node's own transform, which blew our character up
+  const restPose = []
+  model.traverse((o) => o.isBone && restPose.push([o, o.position.clone(), o.quaternion.clone(), o.scale.clone()]))
   const mixer = new THREE.AnimationMixer(model)
   let clip = THREE.AnimationClip.findByName(animations, params.clip) ?? animations[0]
-  if (!gltf.animations.length) clip = retargetByName(clip, model)
-  mixer.clipAction(clip).play()
+  if (clip && !gltf.animations.length) clip = retargetByName(clip, model)
+  if (clip) mixer.clipAction(clip).play()
 
   camera.position.set(0, 1.0, 3.8)
   camera.lookAt(0, 0.9, 0)
@@ -67,7 +76,7 @@ export async function create({ renderer, camera }) {
     clips: animations.map((c) => c.name),
     update(t) {
       scene.background = new THREE.Color(params.paper)
-      if (params.rest) model.traverse((o) => o.isSkinnedMesh && o.skeleton.pose()) // bind pose, no animation
+      if (params.rest) for (const [b, p, q, k] of restPose) { b.position.copy(p); b.quaternion.copy(q); b.scale.copy(k) } // rest pose, no animation
       else mixer.setTime(params.animate ? t : params.pose)
       hatch.update(params, t, renderer.getDrawingBufferSize(size), { camera, target: skinTarget })
     },
