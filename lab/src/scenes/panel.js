@@ -1,4 +1,5 @@
 import '../look/panel.css'
+import * as THREE from 'three'
 import * as hatchScene from './hatch.js'
 import { createPanel, panelParams, panelRanges } from '../look/panel.js'
 
@@ -30,7 +31,11 @@ export async function create(ctx) {
   addEventListener('pointermove', (e) => { badge.x = e.clientX; badge.y = e.clientY })
   await document.fonts.ready
 
-  const layout = { panel: $('.panel'), boxes: [$('.caption.tl'), $('.caption.br'), $('.pill')], badge }
+  const shadow = { x: 0, y: 0, w: 0 }
+  const layout = { panel: $('.panel'), boxes: [$('.caption.tl'), $('.caption.br'), $('.pill')], badge, shadow }
+  // cast shadow: project the figure's feet (world origin) and a point 0.45 m to the side into CSS px
+  const v = new THREE.Vector3(), w = new THREE.Vector3()
+  const toCss = (vec) => [(vec.x * 0.5 + 0.5) * innerWidth, (-vec.y * 0.5 + 0.5) * innerHeight]
   return {
     scene: world.scene,
     update: world.update,
@@ -38,6 +43,8 @@ export async function create(ctx) {
       badge.visible = params.badge
       badgeEl.style.transform = `translate(${badge.x}px, ${badge.y}px)`
       badgeText.textContent = params.badge ? params.badgeLabel : ''
+      const [fx, fy] = toCss(v.set(0, 0.02, 0).project(camera)), [sx] = toCss(w.set(0.45, 0.02, 0).project(camera))
+      Object.assign(shadow, { x: fx + (sx - fx) * 0.35, y: fy, w: Math.abs(sx - fx) })
       panel.render(world.scene, camera, params, t, layout)
     },
   }
