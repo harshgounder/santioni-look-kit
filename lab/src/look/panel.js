@@ -14,6 +14,7 @@ uniform sampler2D tScene, tBlue;
 uniform vec2 uRes;
 uniform float uDpr, uTime, uBoilFps, uScrollY, uGrain;
 uniform vec3 uInk, uPaper, uSky;
+uniform float uFit;                  // 1 = the 3D render fills this panel (insets), 0 = screen-aligned
 uniform int uMode;                   // 0 = one panel (scissored), 1 = overlay boxes + badge, 2 = paper grain (multiply)
 uniform vec4 uPanel;                 // x, y, w, h in device px, y from the top
 uniform vec2 uPanelStroke;           // weight px, drift px
@@ -62,7 +63,8 @@ void main() {
     vec4 pr = rect(uPanel);
     float dp = sdBox(p - pr.xy, pr.zw);
     if (dp < 0.0) {
-      vec4 fig = texture2D(tScene, vUv);
+      vec2 uvS = uFit > 0.5 ? (p - (pr.xy - pr.zw)) / (2.0 * pr.zw) : vUv;
+      vec4 fig = texture2D(tScene, uvS);
       vec3 env = uPaper;
       if (uEnv > 0.5) {
         // our own "figure in the mist" plate: sky (ink or a colour ground), a lumpy white fog bank rising from
@@ -142,7 +144,7 @@ export function createPanel(renderer) {
     uniforms: {
       tScene: { value: null }, tBlue: { value: blue }, uRes: { value: size }, uDpr: { value: 1 },
       uTime: { value: 0 }, uBoilFps: { value: 8 }, uScrollY: { value: 0 }, uGrain: { value: 0.09 },
-      uInk: { value: new THREE.Color() }, uPaper: { value: new THREE.Color() }, uSky: { value: new THREE.Color() }, uMode: { value: 0 },
+      uInk: { value: new THREE.Color() }, uPaper: { value: new THREE.Color() }, uSky: { value: new THREE.Color() }, uMode: { value: 0 }, uFit: { value: 0 },
       uPanel: { value: new THREE.Vector4() }, uPanelStroke: { value: new THREE.Vector2() },
       uBoxes: { value: Array.from({ length: MAX_BOXES }, () => new THREE.Vector4()) }, uBoxCount: { value: 0 },
       uBoxStroke: { value: new THREE.Vector2() }, uBadge: { value: new THREE.Vector4() },
@@ -185,15 +187,20 @@ export function createPanel(renderer) {
   const draw = () => { renderer.setRenderTarget(null); renderer.render(post, postCam) }
 
   // one beat: its 3D scene inside its panel element, its environment and its caption boxes (scissored to the panel)
-  function renderPanel(key, scene, camera, p, t, { panel, boxes = [], shadow }, scrollY = 0) {
+  // fit: render the camera at the panel's aspect and map the whole image into the panel (insets)
+  function renderPanel(key, scene, camera, p, t, { panel, boxes = [], shadow, fit = false }, scrollY = 0) {
     const dpr = common(p, t, scrollY)
     const r = panel.getBoundingClientRect()
     if (r.bottom < -40 || r.top > innerHeight + 40) return false
+    const aspect = camera.aspect
+    if (fit) { camera.aspect = r.width / r.height; camera.updateProjectionMatrix() }
     const target = targetFor(key)
     const bg = scene.background; scene.background = null   // the compositor owns the background, always
     renderer.setClearColor(0x000000, 0)                   // figure alpha masks the environment / colour ground
     renderer.setRenderTarget(target); renderer.clear(); renderer.render(scene, camera)
     scene.background = bg
+    if (fit) { camera.aspect = aspect; camera.updateProjectionMatrix() }
+    u.uFit.value = fit ? 1 : 0
     u.tScene.value = target.texture; u.uMode.value = 0
     toPx(panel, dpr, u.uPanel.value); setBoxes(boxes, dpr)
     u.uEnv.value = p.env ? 1 : 0; u.uHorizon.value = p.horizon; u.uFogAmp.value = p.fogAmp; u.uFogScale.value = p.fogScale; u.uFogPeak.value = p.fogPeak

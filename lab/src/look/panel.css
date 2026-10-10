@@ -20,3 +20,8 @@
 /* story: each beat is a full-screen layer that the story module slides (translateY) */
 .comic .beat { position: absolute; inset: 0; will-change: transform; }
 .story-spacer { z-index: -1; }
+/* inset close-ups inside a beat (story.js positions them, GL draws them as panels) */
+.comic .inset { position: absolute; width: 22vw; aspect-ratio: 4 / 3; visibility: hidden; }
+.comic .inset.a { left: 7vw; top: 34vh; }
+.comic .inset.b { right: 6vw; top: 30vh; }
+@media (max-width: 640px) { .comic .inset { width: 40vw; } .comic .inset.a { left: 6vw; top: 52vh; } .comic .inset.b { right: 5vw; top: 22vh; } }

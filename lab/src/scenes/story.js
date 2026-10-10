@@ -14,7 +14,12 @@ export const ranges = { ...hatchScene.ranges, ...panelRanges }
 const beats = [
   { id: 'fog', screens: 2.5, caption: ['A lone mapmaker walks out into the fog.', 'Every line she draws is a road someone will take.'],
     look: (p, k) => ({ ...p, horizon: 0.78, fogPeak: 0.5, sky: p.ink }),
-    cam: (k) => [0, 1.0, 3.9 - 0.5 * k, 0.9] },
+    cam: (k) => [0, 1.0, 3.9 - 0.5 * k, 0.9],
+    // inset close-ups (comic insets): appear at progress `at`, own camera [x, y, z, lookY, lookX], tan ground
+    insets: [
+      { cls: 'inset a', at: 0.15, cam: [0.16, 1.56, 0.85, 1.55, 0.02] },
+      { cls: 'inset b', at: 0.45, cam: [0.55, 1.02, 0.75, 0.93, 0.28] },
+    ] },
   { id: 'night', screens: 1.25, caption: ['Then the fog closes.'],
     look: (p, k) => ({ ...p, horizon: 0.78 + 0.5 * k, fogPeak: 0.5 * (1 - k), fogAmp: 0.32 * (1 - k), sky: p.ink }),
     cam: (k) => [0, 1.0, 3.4, 0.9] },
@@ -32,6 +37,7 @@ export async function create(ctx) {
   root.innerHTML = beats.map((b) => `
     <section class="beat" data-beat="${b.id}" aria-label="${b.id}">
       <div class="panel" aria-hidden="true"></div>
+      ${(b.insets ?? []).map((n) => `<div class="${n.cls}" aria-hidden="true"></div>`).join('')}
       ${b.caption.map((c, i) => `<p class="caption ${i ? 'br' : 'tl'}">${c}</p>`).join('')}
     </section>`).join('') + `
     <nav class="pill"><span>story</span><span>maps</span></nav>
@@ -46,11 +52,20 @@ export async function create(ctx) {
   const cam = ctx.camera, v = new THREE.Vector3(), w = new THREE.Vector3()
   const toCss = (vec) => [(vec.x * 0.5 + 0.5) * innerWidth, (-vec.y * 0.5 + 0.5) * innerHeight]
   window.__story = story
+  // keep hatch lines about the same size on screen at any zoom (close-ups were getting fat lines):
+  // scale line density by the reference distance over this camera's distance to what it looks at
+  const baseTile = params.lineTile
+  const constantSpacing = (c, lookY) => {
+    params.lineTile = baseTile * (3.9 / Math.max(0.3, Math.hypot(c.position.x, c.position.y - lookY, c.position.z)))
+    world.update(lastT)
+  }
+  let lastT = 0
 
   return {
     scene: world.scene,
     update: world.update,
     render(camera, t) {
+      lastT = t
       const s = story.update()
       panel.clear(params)
       for (const b of s.beats) {
@@ -69,10 +84,22 @@ export async function create(ctx) {
         cam.position.set(x, y, z); cam.lookAt(x * 0.3, ty, 0)
         cam.updateMatrixWorld()
         const p = b.look(params, b.progress)
+        constantSpacing(cam, 0.9)
         const [fx, fy] = toCss(v.set(0, 0.02, 0).project(cam)), [sx] = toCss(w.set(0.45, 0.02, 0).project(cam))
         const shadow = p.env === false ? null : { x: fx + (sx - fx) * 0.35, y: fy, w: Math.abs(sx - fx) }
-        world.update(t)                                           // re-apply hatch uniforms for this beat's look
         panel.renderPanel(b.id, world.scene, cam, p, t, { panel: b.el.querySelector('.panel'), boxes: [...b.el.querySelectorAll('.caption')], shadow }, s.y)
+        ;(b.insets ?? []).forEach((n, i) => {
+          const el = b.el.querySelectorAll('.inset')[i]
+          const k = Math.min(1, Math.max(0, (b.progress - n.at) / 0.12))     // rises over 12% of the beat
+          el.style.visibility = k > 0 ? 'visible' : 'hidden'
+          el.style.transform = `translateY(${(1 - k * k * (3 - 2 * k)) * 90}px)`
+          if (k <= 0) return
+          const [ix, iy, iz, ily, ilx] = n.cam
+          cam.position.set(ix, iy, iz); cam.lookAt(ilx, ily, 0); cam.updateMatrixWorld()
+          constantSpacing(cam, ily)
+          panel.renderPanel(`${b.id}-inset${i}`, world.scene, cam, { ...p, env: false, sky: p.mid }, t, { panel: el, fit: true }, s.y)
+        })
+        params.lineTile = baseTile
       }
       badge.visible = params.badge
       $('.badge').style.transform = `translate(${badge.x}px, ${badge.y}px)`
