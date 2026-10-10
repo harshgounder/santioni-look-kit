@@ -49,6 +49,7 @@ export async function create({ renderer, camera }) {
     const hull = o.isSkinnedMesh ? new THREE.SkinnedMesh(o.geometry, hatch.outline) : new THREE.Mesh(o.geometry, hatch.outline)
     if (o.isSkinnedMesh) hull.bind(o.skeleton, o.bindMatrix)
     hull.frustumCulled = false
+    hatch.bindOutline(hull)                     // width from the target this draw goes to (review #6)
     hulls.push([o, hull])
   })
   for (const [o, hull] of hulls) {
@@ -56,7 +57,6 @@ export async function create({ renderer, camera }) {
     o.parent.add(hull)
   }
   scene.add(model)
-  const skinTarget = hulls[0]?.[0] ?? model // a skinned mesh: its world scale converts outline px to local units
 
   // rest pose = the bones' transforms as loaded (glTF rest). skeleton.pose() is not used: it treats the root
   // bone's world matrix as local and drops the armature node's own transform, which blew our character up
@@ -90,7 +90,6 @@ export async function create({ renderer, camera }) {
   camera.position.set(0, 1.0, 3.8)
   camera.lookAt(0, 0.9, 0)
 
-  const size = new THREE.Vector2()
   return {
     scene,
     model,
@@ -104,7 +103,7 @@ export async function create({ renderer, camera }) {
       scene.background = new THREE.Color(params.paper)
       if (params.rest) for (const [b, p, q, k] of restPose) { b.position.copy(p); b.quaternion.copy(q); b.scale.copy(k) } // rest pose, no animation
       else mixer.setTime(params.animate ? t : params.pose)
-      hatch.update(params, t, renderer.getDrawingBufferSize(size), { camera, target: skinTarget })
+      hatch.update(params, t)
     },
   }
 }

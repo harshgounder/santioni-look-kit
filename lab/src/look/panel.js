@@ -280,6 +280,17 @@ export function createPanel(renderer) {
     if (shared.width !== size.x || shared.height !== size.y) shared.setSize(size.x, size.y)
     return shared
   }
+  // insets (fit) render at their own size in device px and are drawn 1:1. v3 squeezed the full-screen target
+  // into a 22vw inset: hatch spacing 2.5 px, outlines 0.6-1.6 px instead of 4.4, moire (review #7, measured with
+  // tools/inset-probe.mjs). one target per inset key, resized only when that inset's size changes (a resize);
+  // nearest sampling, so a panel edge on a fractional pixel can't blend neighbouring texels into grey
+  const insets = new Map()
+  const insetFor = (key, w, h) => {
+    let t = insets.get(key)
+    if (!t) insets.set(key, (t = new THREE.WebGLRenderTarget(w, h, { samples: 4, type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter })))
+    else if (t.width !== w || t.height !== h) t.setSize(w, h)
+    return t
+  }
   const u = material.uniforms
   // several passes build one frame, so nothing may clear the canvas between them (three.js clears by default)
   renderer.autoClear = false
@@ -305,7 +316,7 @@ export function createPanel(renderer) {
     if (r.bottom < -40 || r.top > innerHeight + 40) return false
     const aspect = camera.aspect
     if (fit) { camera.aspect = r.width / r.height; camera.updateProjectionMatrix() }
-    const target = targetFor(key)
+    const target = fit ? insetFor(key, Math.max(1, Math.round(r.width * dpr)), Math.max(1, Math.round(r.height * dpr))) : targetFor()
     const bg = scene.background; scene.background = null   // the compositor owns the background, always
     renderer.setClearColor(0x000000, 0)                   // figure alpha masks the environment / colour ground
     renderer.setRenderTarget(target); renderer.clear(); renderer.render(scene, camera)

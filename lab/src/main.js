@@ -34,7 +34,8 @@ camera.position.set(0, 0, 8)
 const mod = await (scenes[flags.scene] ?? scenes.smoke)()
 if (flags.preset) {
   const res = await fetch(`${import.meta.env.BASE_URL}presets/${flags.scene}.${flags.preset}.json`)
-  if (res.ok) Object.assign(mod.params, await res.json())
+  // the dev server answers a missing file with index.html (200), so check the type, not only res.ok
+  if (res.ok && /json/.test(res.headers.get('content-type') ?? '')) Object.assign(mod.params, await res.json())
   else console.warn(`preset ${flags.preset} not found`)
 }
 const world = await mod.create({ renderer, camera })
@@ -58,6 +59,7 @@ const lab = (window.__lab = {
   ...describe(renderer),
   frames: 0,
   ready: false,
+  params: mod.params,   // live scene params, for probes (tools/inset-probe.mjs)
   capture: (t = flags.t ?? 0) => (frame(t), renderer.domElement.toDataURL('image/png')),
   // ms per frame with the GPU finished each time (WebGL: 1-pixel readback; WebGPU: queue done)
   async bench(n = 200) {

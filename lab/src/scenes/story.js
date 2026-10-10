@@ -129,10 +129,12 @@ export async function create(ctx) {
   const toCss = (vec) => [(vec.x * 0.5 + 0.5) * innerWidth, (-vec.y * 0.5 + 0.5) * innerHeight]
   window.__story = story
   // keep hatch lines about the same size on screen at any zoom (close-ups were getting fat lines):
-  // scale line density by the reference distance over this camera's distance to what it looks at
+  // scale line density by the reference distance over this camera's distance to what it looks at, and by the
+  // height the render is drawn at over the screen height: an inset draws the camera's whole view into its own
+  // ~211 px instead of the full screen, so the same px spacing needs fewer lines per metre (review #7)
   const baseTile = params.lineTile
-  const constantSpacing = (c, target) => {
-    params.lineTile = baseTile * (3.9 / Math.max(0.3, c.position.distanceTo(target)))
+  const constantSpacing = (c, target, viewH = innerHeight) => {
+    params.lineTile = baseTile * (3.9 / Math.max(0.3, c.position.distanceTo(target))) * (viewH / innerHeight)
     world.update(lastT)
   }
   // apply a beat's staging to the shared figure and return bone positions for its cameras
@@ -210,7 +212,7 @@ export async function create(ctx) {
           el.style.transform = `translateY(${(1 - k * k * (3 - 2 * k)) * 90}px)`
           if (k <= 0) return
           aim(n.cam(f), f)
-          constantSpacing(cam, look)
+          constantSpacing(cam, look, el.offsetHeight)
           panel.renderPanel(`${b.id}-inset${i}`, world.scene, cam, { ...p, env: false, sky: p.mid }, t, { panel: el, fit: true }, s.y)
         })
         params.lineTile = baseTile

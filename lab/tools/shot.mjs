@@ -1,5 +1,7 @@
 // screenshot a lab scene in headless Brave and fail if the frame is blank
-// usage: node tools/shot.mjs [--scene smoke] [--backend webgl|webgpu] [--gpu sw|amd|nvidia] [--t 1.5] [--preset name] [--page] [--query panel] [--bench 200] [--scroll px] [--draw] [--out name] [--flags "--x --y"]
+// usage: node tools/shot.mjs [--scene smoke] [--backend webgl|webgpu] [--gpu sw|amd|nvidia] [--t 1.5] [--dpr 1|2] [--preset name] [--page] [--query panel] [--bench 200] [--scroll px] [--draw] [--out name] [--flags "--x --y"] [--allow-fallback]
+// exit 1 on a blank frame, a page error, a console error, or a model that was missing and replaced by the fallback
+// (unless --allow-fallback): a screenshot of the wrong model must not pass (review #16)
 import { parseArgs } from 'node:util'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { createServer } from 'vite'
@@ -11,6 +13,8 @@ const { values: a } = parseArgs({
     backend: { type: 'string', default: 'webgl' },
     gpu: { type: 'string', default: 'sw' }, // sw | amd | nvidia
     t: { type: 'string', default: '1.5' },
+    dpr: { type: 'string', default: '1' },
+    'allow-fallback': { type: 'boolean', default: false },
     preset: { type: 'string' },
     page: { type: 'boolean', default: false },
     query: { type: 'string', default: '' },
@@ -40,7 +44,7 @@ const recipe = recipes[a.gpu] ?? recipes.sw
 
 const server = await createServer({ root: new URL('..', import.meta.url).pathname, logLevel: 'error', server: { port: 0 } })
 await server.listen()
-const url = `${server.resolvedUrls.local[0]}?scene=${a.scene}&backend=${a.backend}&t=${a.t}&dpr=1${a.preset ? `&preset=${a.preset}` : ''}${a.query ? `&${a.query}` : ''}`
+const url = `${server.resolvedUrls.local[0]}?scene=${a.scene}&backend=${a.backend}&t=${a.t}&dpr=${a.dpr}${a.preset ? `&preset=${a.preset}` : ''}${a.query ? `&${a.query}` : ''}`
 
 // puppeteer gives the browser a fresh temp profile, so the user's Brave profile is never touched
 const browser = await puppeteer.launch({
@@ -48,16 +52,21 @@ const browser = await puppeteer.launch({
   headless: true,
   args: ['--no-first-run', '--hide-scrollbars', ...recipe.args, ...a.flags.split(' ').filter(Boolean)],
   env: { ...process.env, ...recipe.env },
-  defaultViewport: { width: 1280, height: 800 },
+  defaultViewport: { width: 1280, height: 800, deviceScaleFactor: +a.dpr },
 })
 
 let code = 1
-for (let attempt = 1; attempt <= 2 && code !== 0; attempt++) try {
+for (let attempt = 1; attempt <= 2 && code === 1; attempt++) try {   // only a blank frame is retried
   if (attempt > 1) console.log('blank frame, retrying once')
   const page = await browser.newPage()
   const logs = []
-  page.on('console', (m) => logs.push(`${m.type()}: ${m.text()}`))
-  page.on('pageerror', (e) => logs.push(`pageerror: ${e.message}`))
+  const problems = []
+  page.on('console', (m) => {
+    logs.push(`${m.type()}: ${m.text()}`)
+    if (m.type() === 'error') problems.push(`console error: ${m.text()}`)
+    if (!a['allow-fallback'] && /model .* missing|preset .* not found/.test(m.text())) problems.push(`fallback: ${m.text()}`)
+  })
+  page.on('pageerror', (e) => { logs.push(`pageerror: ${e.message}`); problems.push(`pageerror: ${e.message}`) })
   await page.goto(url)
   await page.waitForFunction(() => window.__lab?.ready, { timeout: 30_000 })
   if (a.scroll) { await page.evaluate((y) => scrollTo(0, y), +a.scroll); await new Promise((r) => setTimeout(r, 800)) }
@@ -100,9 +109,10 @@ for (let attempt = 1; attempt <= 2 && code !== 0; attempt++) try {
 
   const bench = a.bench ? await page.evaluate((n) => window.__lab.bench(n), +a.bench) : undefined
   const blank = stats.drawn < 1 || stats.std < 2
-  console.log(JSON.stringify({ name, ...lab, webgpuAdapter: webgpu, ...stats, blank, bench }, null, 1))
+  console.log(JSON.stringify({ name, ...lab, params: undefined, webgpuAdapter: webgpu, ...stats, blank, bench, problems }, null, 1))
   if (logs.length) console.log(logs.join('\n'))
   code = blank ? 1 : 0
+  if (problems.length) { console.log(`FAIL ${problems.length} problem(s), not retried`); code = 2 }
   await page.close()
 } catch (e) {
   console.error('shot failed:', e.message)

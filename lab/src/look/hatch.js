@@ -11,8 +11,8 @@ import * as THREE from 'three'
 const vertex = /* glsl */ `
 #include <common>
 #include <skinning_pars_vertex>
-uniform float uOutline;   // px; 0 = fill pass
-uniform vec2 uResolution; // drawing buffer px
+uniform float uOutline;   // device px (CSS px x pixel ratio); 0 = fill pass
+uniform vec2 uResolution; // size of the target being drawn, device px (set per draw, bindOutline)
 varying vec3 vNormalW;
 varying vec3 vPosO;
 #ifdef USE_AO
@@ -135,21 +135,36 @@ export function createHatch() {
     variants.push([m, midKey]); return m
   }
 
+  // outline width = params.outline in CSS px x the pixel ratio, against the size of the target this draw goes
+  // to (the canvas, or an inset's own target). v1 used the canvas size and drawing-buffer px from update(), so
+  // the hull was half as thick at dpr 2 and wrong in every inset (review #6). attach to each hull mesh: three.js
+  // calls onBeforeRender before it picks the program, so the values upload for this draw
+  let outlinePx = 0
+  const px = new THREE.Vector2()
+  function bindOutline(mesh) {
+    mesh.onBeforeRender = (renderer) => {
+      const rt = renderer.getRenderTarget()
+      if (rt) px.set(rt.width, rt.height); else renderer.getDrawingBufferSize(px)
+      uniforms.uResolution.value.copy(px)
+      outline.uniforms.uOutline.value = outlinePx * renderer.getPixelRatio()
+      outline.uniformsNeedUpdate = true
+    }
+  }
+
   // copy params into uniforms; call once per frame
-  function update(p, t, resolution) {
+  function update(p, t) {
     const u = uniforms
     u.uTime.value = t
-    u.uResolution.value.copy(resolution)
     u.uInk.value.set(p.ink); u.uMid.value.set(p.mid); u.uPaper.value.set(p.paper)
     u.uLightDir.value.set(Math.cos(p.lightEl) * Math.sin(p.lightAz), Math.sin(p.lightEl), Math.cos(p.lightEl) * Math.cos(p.lightAz))
     u.uLineAxis.value.set(Math.cos(p.lineAngle), Math.sin(p.lineAngle), p.lineTilt).normalize()
     u.uLineAlong.value.set(-Math.sin(p.lineAngle), Math.cos(p.lineAngle), 0).normalize()
     for (const [k, name] of [['boilFps', 'uBoilFps'], ['boilStates', 'uBoilStates'], ['lineTile', 'uLineTile'], ['wobble', 'uWobble'], ['tooth', 'uTooth'],
       ['shadow', 'uShadow'], ['high', 'uHigh'], ['bounce', 'uBounce'], ['midWidth', 'uMidWidth'], ['stipple', 'uStipple'], ['dash', 'uDash']]) u[name].value = p[k]
-    outline.uniforms.uOutline.value = p.outline
+    outlinePx = p.outline
     u.uAo.value = p.ao ?? 0
     for (const [m, key] of variants) m.uniforms.uMid.value.set(p[key] ?? p.mid)
   }
 
-  return { fill, fillFor, outline, update }
+  return { fill, fillFor, outline, update, bindOutline }
 }

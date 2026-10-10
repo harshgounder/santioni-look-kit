@@ -60,9 +60,26 @@ export function createHatch() {
   outline.colorNode = u.ink
   outline.positionNode = positionLocal.add(normalLocal.mul(u.outlineLocal))
 
-  const v = new THREE.Vector3(), s = new THREE.Vector3()
-  // copy params into uniforms; ctx = { camera, target } converts the outline width from pixels
-  function update(p, t, resolution, ctx) {
+  // outline width = params.outline in CSS px x the pixel ratio, converted to local units per draw from the
+  // camera actually drawing and the height of the target it draws into (the canvas or an inset's own target).
+  // v1 did this once per frame from the canvas size and the story camera of the moment (review #6).
+  // outlineLocal is an object-group uniform, so a value set here is read for this draw
+  const v = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Vector3(), px = new THREE.Vector2()
+  let outlinePx = 0
+  function bindOutline(mesh) {
+    mesh.onBeforeRender = (renderer, scene, camera) => {
+      const rt = renderer.getRenderTarget()
+      const h = rt ? rt.height : renderer.getDrawingBufferSize(px).y
+      mesh.getWorldPosition(v); mesh.getWorldScale(s); camera.getWorldPosition(c)
+      const worldPerPx = (2 * c.distanceTo(v) * Math.tan((camera.fov * Math.PI) / 360)) / h
+      // skinned vertices come out of TSL skinning already in world-scaled units (measured 2026-10-10 on Xbot,
+      // armature scale 0.01): dividing by the world scale made the hull 100x too fat
+      u.outlineLocal.value = (outlinePx * renderer.getPixelRatio() * worldPerPx) / (mesh.isSkinnedMesh ? 1 : s.x)
+    }
+  }
+
+  // copy params into uniforms; call once per frame
+  function update(p, t) {
     u.time.value = t
     u.ink.value.set(p.ink); u.mid.value.set(p.mid); u.paper.value.set(p.paper)
     u.lightDir.value.set(Math.cos(p.lightEl) * Math.sin(p.lightAz), Math.sin(p.lightEl), Math.cos(p.lightEl) * Math.cos(p.lightAz))
@@ -71,14 +88,8 @@ export function createHatch() {
     u.ao.value = p.ao ?? 0
     for (const [mid, key] of variants) mid.value.set(p[key] ?? p.mid)
     for (const k of ['boilFps', 'boilStates', 'lineTile', 'wobble', 'tooth', 'shadow', 'high', 'bounce', 'midWidth', 'stipple', 'dash']) u[k].value = p[k]
-    if (ctx) {
-      ctx.target.getWorldPosition(v); ctx.target.getWorldScale(s)
-      const worldPerPx = (2 * ctx.camera.position.distanceTo(v) * Math.tan((ctx.camera.fov * Math.PI) / 360)) / resolution.y
-      // skinned vertices come out of TSL skinning already in world-scaled units (measured 2026-10-10 on Xbot,
-      // armature scale 0.01): dividing by the world scale made the hull 100x too fat
-      u.outlineLocal.value = (p.outline * worldPerPx) / (ctx.target.isSkinnedMesh ? 1 : s.x)
-    }
+    outlinePx = p.outline
   }
 
-  return { fill, fillFor, outline, update }
+  return { fill, fillFor, outline, update, bindOutline }
 }

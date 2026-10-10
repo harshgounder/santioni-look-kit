@@ -25,7 +25,9 @@ export function createStory(beats, { gap = 0.25 } = {}) {
   addEventListener('resize', () => { total = layout() })
 
   function update(now = performance.now()) {
-    const dt = Math.min(0.1, (now - last) / 1000); last = now
+    // dt >= 0: a timestamp older than the last one (a rAF time vs performance.now()) would give 0.5^negative > 1
+    // and push the shown position AWAY from the target
+    const dt = Math.max(0, Math.min(0.1, (now - last) / 1000)); last = now
     const target = scrollY
     y = reduce.matches ? target : target + (y - target) * Math.pow(0.5, dt * 60)
     if (Math.abs(target - y) < 0.05) y = target

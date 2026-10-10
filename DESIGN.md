@@ -54,10 +54,10 @@ what exists, how the parts fit, and what to change for a new brand or topic. mea
 1. **palette**: set the slots in `ART-BIBLE.md` section 3 (paper, ink, skin, accent, ground) and the matching params (`ink`, `mid`, `skin`, `paper`).
 2. **colour arc**: plan beats with the regimes and the travelling accent (art bible 2.1); each beat picks one regime.
 3. **type**: three font slots (display, ui, body); captions are HTML, so any licensed webfont works; keep OFL text next to free fonts.
-4. **character**: edit the MPFB macros and the outfit functions in `art/character/` (or swap the outfit for the brand's costume); generate a turnaround sheet with `codex_img.sh` + a reference; walk from Mixamo for that exact rig (user login) or the local test bake.
+4. **character**: edit the MPFB macros and the outfit functions in `art/character/` (or swap the outfit for the brand's costume); generate a turnaround sheet with `codex_img.sh` + a reference; the walk ships from a CC0 clip (Quaternius Universal Animation Library) retargeted onto the rig by `retarget.py` with a name map (`WALK_MAP=rigify`, art/character/SOURCES.md); the rig only uses Mixamo-style bone NAMES, no Adobe account or Mixamo file is involved. any other CC0 clip works with its own name map.
 5. **copy**: captions in the scene file; HTML, so screen readers get them.
 6. **story layout**: size beats in screens (1.25 single image, 2-2.5 walk/pick, 4 for a hold interaction), about 30-35 screens total (MOTION.md 1).
-7. **gate**: run `measure.py` on shots of every beat; fix whatever misses its band.
+7. **gate**: run `measure.py` (v2) on shots of every beat and on figure-only renders (hatch spacing is gated there), at dpr 1 (the bands are dpr-1 numbers); `gate_selftest.py` proves the gate still judges known defects; fix whatever misses its band.
 
 ## 5. known gaps (after slice 2 modules 1-4, rechecked 2026-10-10)
 
