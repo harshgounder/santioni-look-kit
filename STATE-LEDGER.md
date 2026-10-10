@@ -7,12 +7,12 @@ rule after any compaction: run `bash tools/verify_state.sh` (full, ~10 min) or `
 | claim | evidence (commit / file / command -> expected) |
 |---|---|
 | repo github.com/harshgounder/santioni-look-kit, PRIVATE, branch master, no Claude attribution | verify_state.sh git section |
-| story beats in order: title (1.25 screens), fog (2.5), night (1.25), red (2), map (4, the hold beat) | lab/src/scenes/story.js `const beats`; beats.mjs prints 5 rows |
+| story beats in order: title (1.25 screens), fog (2.5), night (1.25), red (2), crumble (2), map (4, the hold beat) | lab/src/scenes/story.js `const beats`; beats.mjs prints 6 rows |
 | captions = VO lines come from ONE file | lab/src/scenes/story-script.json (title "The mapmaker", 4 beats, map caption 2 appears after the hold) |
 | character: MPFB CC0 body + scripted coat + hat; SHIPPABLE walk = Quaternius Universal Animation Library `Walk_Loop`, CC0 (License.txt in the zip), Standard 1.0 from the Godot store, retargeted with a Rigify name map | commit 1279d50; art/character/SOURCES.md; lab/public/chars/mapmaker-walk(.min).glb |
 | NOT Mixamo: no Adobe login was ever used; the old Xbot (Mixamo-derived) walk is LOCAL ONLY, git-ignored | .gitignore `lab/public/chars/*.local*.glb` |
 | walk ground speed 1.081 m/s (1.44 m stride, 1.333 s clip); fog walk is SCRUBBED by scroll at that speed; 2 foot plants (0.644 s right, 1.311 s left) | lab/tools/stride.mjs; window.__world.plants |
-| sound: 28 files in lab/public/audio/manifest.json = 6 loops (drone-low, fog-air, night, motif, wind, pen-scratch) + 16 one-shots (tick-1..6, step-1..6, whoosh, tear, stamp, ui-click) + 6 voice clips (fog-1, fog-2, night-1, red-1, map-1, map-2) | verify_state.sh manifest check |
+| sound: 31 files in lab/public/audio/manifest.json = 7 loops (drone-low, fog-air, night, motif, wind, pen-scratch, rumble) + 17 one-shots (tick-1..6, step-1..6, whoosh, tear, stamp, ui-click, crack) + 7 voice clips (fog-1, fog-2, night-1, red-1, crumble-1, map-1, map-2) | verify_state.sh manifest check |
 | music stems made with audio-as-code 0.4.0 (MIT); SFX numpy; loops ship padded (pad 0.5 s) at 128k Opus / 160k AAC; gate decodes both and checks the loop seam | tools/sound/build_sound.py; `.venv/bin/python tools/sound/build_sound.py --reencode` -> "0 gate failures" |
 | voice: Kokoro-82M (Apache-2.0) voice af_heart, speed 1.0 (NOT 0.92: hexgrad/kokoro#344 phantom vowel); spaCy en_core_web_sm 3.8.0; mono files at -20.5 LUFS (= -17.5 as played); last word clamped to measured speech end | tools/sound/build_vo.py; .venv-vo (Python 3.12) |
 | loudness convention: LUFS per SHIPPED file; mono reads 3.01 dB under the same signal on 2 channels | art/SOUND-BIBLE.md |
@@ -23,7 +23,7 @@ rule after any compaction: run `bash tools/verify_state.sh` (full, ~10 min) or `
 | titles: display face Gloock (OFL) chosen BY MEASUREMENT vs the reference (not Caacupe One / Libre Caslon Condensed, which the audit suggested); letters painted in GL, h1 real | logs/LOG.md 2026-10-11; lab/public/fonts/Gloock-Regular.latin.woff2 |
 | ground marks: gouge (night dissolve, carves the figure), wood grain (red), dry brush (title sky, only on dark pixels) | commit ca77df4 |
 | art gate = lab/tools/measure.py v2: grey areas of marks <= 6, largest crossing region <= 12, figure-only coarse_share <= 25, regime bands for black/solid | `python3 -I lab/tools/gate_selftest.py` -> PASSED (5/5); art/ART-BIBLE.md section 4 |
-| tests at the last full run (2026-10-11, 69/69; + retarget-probe, art gate v2): test-sound 29/29, test-hold 11/11, test-agegate 12/12, test-resize PASS, probe-story 12/12, inset-probe PASS at dpr 1, 2 and after a resize, swim-probe PASS, test-longrun PASS, trail rate PASS, beats 5/5 live | verify_state.sh |
+| tests at the last full run (2026-10-11, 71/71; + retarget-probe, art gate v2, crumble): test-sound 29/29, test-hold 11/11, test-agegate 12/12, test-resize PASS, probe-story 12/12, inset-probe PASS at dpr 1, 2 and after a resize, swim-probe PASS, test-longrun PASS, trail rate PASS, beats 5/5 live | verify_state.sh |
 | slice-1 review #7 + #6 FIXED: insets render into their own inset-sized target (look/panel.js insetFor), line density scaled by inset height; outline = CSS px x pixel ratio against the ACTUAL target, set per draw (bindOutline, GLSL + TSL). before: outline 0.55-1.64 CSS px, moire; after: 3.1-3.3 at dpr 1 AND 2 (canvas view reads ~3 for outline 4.4, so they match) | lab/tools/inset-probe.mjs (fails on the old code: outline 1.64 / 0.89) |
 | #16 FIXED: shot.mjs --dpr; exit 2 on page/console error, model fallback or missing preset (--allow-fallback); main.js preset check by content type (a missing preset used to hang the page) | LOG 2026-10-11 |
 | #9 FIXED: codex_img.sh v2 exits non-zero on codex failure / no image, archives an old PROMPT.png to .vN first | tested with a fake codex (LOG) |
@@ -36,13 +36,14 @@ rule after any compaction: run `bash tools/verify_state.sh` (full, ~10 min) or `
 | #8 FIXED: retargetFromRest (same rules as art/character/retarget.py) replaces copy-by-name; presets + hatch default use the shipped mapmaker-walk; the borrowed-walk test preset is hatch.borrowed-local | lab/tools/retarget-probe.mjs: 1.5 cm median / 2.0 cm max vs the Blender bake (local only) |
 | art gate v2 run on every beat + figure (first time): 3 fails fixed (fog fogAmp 0.46, night ramp 2.94k); all pass; runs inside verify_state | art/GATE-RESULTS.md, lab/tools/gate_beats.py |
 | fresh clone from GitHub passes the verifier (after the test-hold shots/ fix) | LOG 2026-10-11 FRESH-CLONE |
+| slice 2 crumble: look/crumble.js (three-pinata 2.0.1 MIT fracture at load) + hatch USE_CRUMBLE; story beat 'crumble' (2 screens) with caption, VO, rumble + crack; manifest 31 sounds | verify_state (6/6 beats live, gate incl. crumble), LOG 2026-10-11 |
 | #15 FIXED: probe-story asserts the 0.5-per-60fps-frame smoothing at 30/60/120/144 Hz with synthetic timestamps + reduced motion; story.js clamps dt >= 0 (an older timestamp pushed the position AWAY from the target: 4 checks fail on the old code) | probe-story 12/12 |
 
 ## 2. NOT done (do not believe a summary that says otherwise)
 
 - slice-1 review fixes: ALL 17 closed 2026-10-11 (#12, #13 in measure v2; the rest in section 1).
 - visual audit fix #3: the character (hood, robe trail, face detail, arm swing; head reads bald from below in the red beat).
-- slice 2 remaining: crumble transition, product carousel, glass refraction.
+- slice 2 remaining: product carousel, glass refraction. (crumble DONE 2026-10-11; its WebGPU/TSL version waits for the WebGPU compositor: the story was already WebGL-only)
 - upgrades: GPU quality tiers, panels that pop into 3D, DOM text mirror/WebVTT, hatch direction from a baked attribute, smoothed-normal outlines/Sobel inner lines, SVG engraver, WebGPU compositor, three.js r187 (due 2026-10-21) re-test at dpr 1 and 2, easing table from the reference bundle into story.js.
 - kit packaging; proof page on the user's topic (user has not picked a topic); a human listening test (the user); real iPhone test (not possible here).
 

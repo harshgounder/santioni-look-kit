@@ -165,6 +165,32 @@ def tear(seed):
     x = 1.2 * crack + .9 * thud
     return np.stack([x, np.roll(x, 23)], 1)
 
+def rumble(n, seed):
+    # crumble loop: stone grinding on stone. a low band (40-320 Hz) swelling in slow waves whose periods divide the
+    # loop (seamless), plus a trickle of pebble grains (short bright knocks) that thickens on the swells
+    r = rng(seed); t = np.arange(n) / SR; out = []
+    swell = .55 + .3 * np.sin(2 * np.pi * t * 3 / (n / SR)) + .15 * np.sin(2 * np.pi * t * 7 / (n / SR) + 1)
+    for ch in range(2):
+        grind = band_noise(n, 40, 320, seed + ch, tilt=-2)
+        grains = np.zeros(n)
+        for c in r.integers(0, n, int(n / SR * 40)):
+            w = int(SR * r.uniform(.003, .02)); s = slice(c, min(n, c + w))
+            grains[s] += np.hanning(w)[: s.stop - s.start] * r.uniform(.2, 1) * swell[c]
+        pebble = band_noise(n, 700, 4200, seed + 5 + ch, tilt=-3) * np.convolve(grains, np.ones(48) / 48, 'same')
+        out.append(grind * swell + .8 * pebble)
+    return np.stack(out, 1)
+
+def crack(seed):
+    # the colonnade gives: a dry stone crack (broadband snap), a low split, then debris trickling for a second
+    r = rng(seed); n = int(1.8 * SR); t = np.arange(n) / SR
+    snap = band_noise(n, 1500, 9000, seed) * np.exp(-t * 90)
+    split = np.sin(2 * np.pi * 48 * t + 3 * np.exp(-t * 8)) * np.exp(-t * 7)
+    rate = 400 * np.exp(-t * 2.2) + 5
+    events = r.random(n) < rate / SR
+    debris = np.convolve(events * r.uniform(.2, 1, n), np.hanning(60), 'same') * band_noise(n, 600, 5000, seed + 1)
+    x = 1.1 * snap + .9 * split + .6 * debris
+    return np.stack([x, np.roll(x, 31)], 1)
+
 def stamp(seed):
     # the map is finished: a rubber stamp hitting paper on a table, a low knock plus a short paper slap
     n = int(.6 * SR); t = np.arange(n) / SR
@@ -241,6 +267,8 @@ def catalog():
         'tear': (lambda: tear(51), 'sfx', False, -16, -1, False, 'stinger'),
         'ui-click': (lambda: ui_click(61), 'sfx', False, -34, -6, True, 'oneshot'),
         'stamp': (lambda: stamp(71), 'sfx', False, -28, -6, True, 'oneshot'),
+        'rumble': (lambda: rumble(int(8 * SR), 81), 'sfx', True, -30, -6, False, 'loop'),       # crumble beat
+        'crack': (lambda: crack(91), 'sfx', False, -29, -6, False, 'oneshot'),                  # crumble arrives
     }
     for i in range(6):
         items[f'tick-{i + 1}'] = (lambda i=i: tick(100 + i), 'sfx', False, -36 + (i % 3), -6, True, 'oneshot')

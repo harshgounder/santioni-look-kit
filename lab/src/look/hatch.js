@@ -22,6 +22,21 @@ varying float vAo;
 #ifdef USE_HATCHPOS
 attribute vec3 hatchPos;  // where the lines are drawn: the walk's mean skinned pose (scenes/hatch.js bakeHatchPos)
 #endif
+#ifdef USE_CRUMBLE
+attribute vec3 pivot;     // chunk centre (look/crumble.js)
+attribute float rank;     // 0..1 per chunk: its own timing and spin
+attribute float inner;    // 1 on the fresh crack faces
+varying float vInner;
+uniform float uCrumble;   // progress 0..1 (scroll-scrubbed)
+uniform vec4 uCrumbleShape; // x spread (m), y lift (m), z spin (rad), w stagger 0..1 (top chunks go first)
+uniform vec2 uCrumbleY;   // lowest and highest chunk centre (object y), to rank chunks by height
+uniform vec4 uPointer;    // object-space point + push radius (m); w = 0: off
+uniform float uTime, uBoilFps;
+vec3 hash31(float p) { vec3 p3 = fract(vec3(p) * vec3(0.1031, 0.1030, 0.0973)); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.xxy + p3.yzz) * p3.zyx); }
+mat3 rotAxis(vec3 a, float t) { float s = sin(t), c = cos(t), o = 1.0 - c;
+  return mat3(o*a.x*a.x + c, o*a.x*a.y + a.z*s, o*a.z*a.x - a.y*s, o*a.x*a.y - a.z*s, o*a.y*a.y + c, o*a.y*a.z + a.x*s,
+              o*a.z*a.x + a.y*s, o*a.y*a.z - a.x*s, o*a.z*a.z + c); }
+#endif
 
 void main() {
   #include <beginnormal_vertex>
@@ -29,6 +44,28 @@ void main() {
   #include <skinnormal_vertex>
   #include <begin_vertex>
   #include <skinning_vertex>
+  #ifdef USE_CRUMBLE
+    // each chunk: a delay from its height (top first) and rank, then it lifts, drifts outward and turns about its
+    // own hashed axis; a small turn re-picked at the boil rate keeps it hand-drawn; the pointer shoves near chunks
+    float h = clamp((pivot.y - uCrumbleY.x) / max(1e-3, uCrumbleY.y - uCrumbleY.x), 0.0, 1.0);
+    float delay = uCrumbleShape.w * (0.75 * (1.0 - h) + 0.25 * rank);
+    // the lowest chunks barely move: stumps and bases stay standing, so it reads as a ruin, not a cloud of rocks
+    // each chunk moves from its own delay until progress 1, so the motion lasts the whole beat (a fixed-length ramp
+    // finished every chunk by ~0.6 and the last third of the scroll was still)
+    float e = smoothstep(0.0, 1.0, clamp((uCrumble - delay) / max(1e-3, 1.0 - delay), 0.0, 1.0)) * (0.08 + 0.92 * smoothstep(0.04, 0.45, h));
+    vec3 axis = normalize(hash31(rank * 97.0 + pivot.x * 13.0) * 2.0 - 1.0 + 1e-4);
+    float boil = hash31(floor(uTime * uBoilFps) + rank * 31.0).x - 0.5;
+    mat3 R = rotAxis(axis, e * uCrumbleShape.z * (0.4 + rank) + 0.05 * e * boil);
+    vec3 away = normalize(vec3(pivot.x, 0.0, pivot.z) + vec3(1e-4, 0.0, 0.0));
+    transformed = R * (transformed - pivot) + pivot + away * uCrumbleShape.x * e * (0.5 + rank)
+                + vec3(0.0, uCrumbleShape.y * e * e * (0.3 + h), 0.0);
+    if (uPointer.w > 0.0) {
+      vec3 d = pivot - uPointer.xyz; float f = 1.0 - smoothstep(0.0, uPointer.w, length(d));
+      transformed += normalize(d + 1e-4) * f * f * 0.18;
+    }
+    objectNormal = R * objectNormal;
+    vInner = inner;
+  #endif
   // object-attached line space, in world units (models ship in cm or m). with hatchPos the lines are fixed on the
   // surface and move with a limb: from the skinned position (v1, the fallback) the pattern slid a median 0.18 of a
   // line period per 60 fps frame while walking (p90 0.61, lab/tools/swim-probe.mjs, review #17). the raw position
@@ -36,6 +73,8 @@ void main() {
   // packed the lines where the lowered arm turns away
   #ifdef USE_HATCHPOS
     vPosO = mat3(modelMatrix) * hatchPos;
+  #elif defined(USE_CRUMBLE)
+    vPosO = mat3(modelMatrix) * position;      // unskinned, in metres: the lines stay on each chunk as it turns
   #else
     vPosO = mat3(modelMatrix) * transformed;
   #endif
@@ -58,6 +97,9 @@ uniform vec3 uInk, uMid, uPaper, uLightDir, uLineAxis, uLineAlong;
 uniform float uAo;
 #ifdef USE_AO
 varying float vAo;
+#endif
+#ifdef USE_CRUMBLE
+varying float vInner;
 #endif
 uniform float uTime, uBoilFps, uBoilStates, uLineTile, uWobble, uTooth, uShadow, uHigh, uBounce, uMidWidth, uStipple, uDash;
 varying vec3 vNormalW;
@@ -84,6 +126,9 @@ void main() {
   if (!gl_FrontFacing) { gl_FragColor = vec4(uInk, 1.0); return; }
 
   float light = dot(normalize(vNormalW), uLightDir);          // -1..1
+  #ifdef USE_CRUMBLE
+    light -= vInner * 0.6;                                     // fresh crack faces sit darker: hatched, not paper
+  #endif
   #ifdef USE_AO
     light -= vAo * uAo;                                        // baked occlusion pushes toward shadow
   #endif
@@ -142,7 +187,7 @@ export function createHatch() {
   outline.uniforms = { ...uniforms, uOutline: { value: 0 } } // own width, shared everything else
 
   // a fill material for one mesh: its own middle colour (param key) and the baked AO when the mesh has `_ao`
-  const variants = []
+  const variants = [], crumbleOutlines = []
   function fillFor({ midKey = 'mid', ao = false, hatchPos = false } = {}) {
     const m = new THREE.ShaderMaterial({ uniforms: { ...uniforms, uMid: { value: new THREE.Color() } }, vertexShader: vertex,
       fragmentShader: fragment, side: THREE.DoubleSide, defines: { ...(ao ? { USE_AO: '' } : {}), ...(hatchPos ? { USE_HATCHPOS: '' } : {}) } })
@@ -156,12 +201,12 @@ export function createHatch() {
   let outlinePx = 0
   const px = new THREE.Vector2()
   function bindOutline(mesh) {
-    mesh.onBeforeRender = (renderer) => {
+    mesh.onBeforeRender = (renderer, scene, camera, geometry, material) => {
       const rt = renderer.getRenderTarget()
       if (rt) px.set(rt.width, rt.height); else renderer.getDrawingBufferSize(px)
       uniforms.uResolution.value.copy(px)
       outline.uniforms.uOutline.value = outlinePx * renderer.getPixelRatio()
-      outline.uniformsNeedUpdate = true
+      material.uniformsNeedUpdate = true                               // the hull's own material (main or a crumble's)
     }
   }
 
@@ -180,5 +225,18 @@ export function createHatch() {
     for (const [m, key] of variants) m.uniforms.uMid.value.set(p[key] ?? p.mid)
   }
 
-  return { fill, fillFor, outline, update, bindOutline }
+  // a crumble (look/crumble.js): its own fill + outline pair sharing one set of crumble uniforms, so the outline
+  // hull moves with the chunks. set `uniforms.uCrumble.value` (0..1) and friends per frame
+  function crumbleMaterials({ midKey = 'mid' } = {}) {
+    const cu = { uCrumble: { value: 0 }, uCrumbleShape: { value: new THREE.Vector4(0.6, 1.2, 1.6, 0.6) },
+      uCrumbleY: { value: new THREE.Vector2(0, 1) }, uPointer: { value: new THREE.Vector4() } }
+    const fillM = fillFor({ midKey }); Object.assign(fillM.uniforms, cu); fillM.defines.USE_CRUMBLE = ''
+    const outM = new THREE.ShaderMaterial({ uniforms: { ...uniforms, ...cu }, vertexShader: vertex, fragmentShader: fragment,
+      side: THREE.BackSide, defines: { OUTLINE: '', USE_CRUMBLE: '' } })
+    outM.uniforms.uOutline = outline.uniforms.uOutline              // same width (and bindOutline's per-draw value)
+    crumbleOutlines.push(outM)
+    return { fill: fillM, outline: outM, uniforms: cu }
+  }
+
+  return { fill, fillFor, outline, update, bindOutline, crumbleMaterials }
 }

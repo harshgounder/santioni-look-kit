@@ -22,7 +22,7 @@ export function createStorySound(audio, { world, gate, base = `${import.meta.env
     p.innerHTML = p.textContent.split(' ').map((w) => `<span class="w">${w}</span>`).join(' ')
     spans[id] = [...p.querySelectorAll('.w')]
   }))
-  let lit = null
+  let lit = null, loopNames = null
   const arrived = new Set()
   const lastWalk = new Map()
   const ptr = { x: innerWidth / 2, y: 0, speed: 0, lx: null, ly: null }
@@ -70,7 +70,10 @@ export function createStorySound(audio, { world, gate, base = `${import.meta.env
         el.style.setProperty('--k', (smooth(w.start - 0.4, w.start, vo.t) * (1 - smooth(w.end, w.end + 0.4, vo.t))).toFixed(3))
       })
     }
-    for (const name of ['drone-low', 'fog-air', 'night', 'motif', 'wind']) audio.loop(name, mix[name] ?? 0)
+    // every loop any beat names (not a fixed list: a loop added to a new beat, like the crumble's rumble, played
+    // silently while the list was ['drone-low', 'fog-air', 'night', 'motif', 'wind']); steps and draw are not loops
+    loopNames ??= new Set(s.beats.flatMap((b) => Object.keys(b.sound ?? {})).filter((n) => n !== 'steps' && n !== 'draw'))
+    for (const name of loopNames) audio.loop(name, mix[name] ?? 0)
 
     // footsteps: a step when a beat's own walk time crosses a foot plant of the clip (world.plants), forwards or
     // backwards (scrolling up walks her back), at most 2 per frame; gain = the beat's screen share x its steps level

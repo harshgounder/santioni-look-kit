@@ -8,6 +8,7 @@ listed there and in `art/SOUND-BIBLE.md`, they are not shipped.
 |---|---|---|---|
 | three.js r186 (incl. the GLTFLoader addon) | bundled into every build | MIT | `Copyright © 2010-2026 three.js authors`, full text in `lab/node_modules/three/LICENSE` |
 | meshoptimizer decoder (shipped inside three's addons) | decodes `*.min.glb` | MIT | `Copyright (C) 2016-2026, by Arseny Kapoulkine`, header of `three/examples/jsm/libs/meshopt_decoder.module.js` |
+| three-pinata 2.0.1 (Daniel Greenheck) | Voronoi fracture for the crumble (`lab/src/look/crumble.js`), bundled | MIT | full text in `lab/node_modules/@dgreenheck/three-pinata/LICENSE` |
 | "Hash without Sine" `hash12` (Dave Hoskins, https://www.shadertoy.com/view/4djSRW) | `lab/src/look/hatch.js`, `hatch-tsl.js`, `panel.js` | MIT | below |
 | Gloock (display face) | `lab/public/fonts/Gloock-Regular.latin.woff2` | SIL OFL 1.1 | `lab/public/fonts/OFL-Gloock.txt` |
 | M PLUS Rounded 1c (UI face) | `lab/public/fonts/MPLUSRounded1c-*.woff2` | SIL OFL 1.1 | `lab/public/fonts/OFL.txt` (Copyright 2016 The Rounded M+ Project Authors) |

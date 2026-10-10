@@ -6,6 +6,7 @@ const scenes = {
   hatch: () => import('./scenes/hatch.js'),
   panel: () => import('./scenes/panel.js'),
   story: () => import('./scenes/story.js'),
+  crumble: () => import('./scenes/crumble.js'),
 }
 
 async function createRenderer() {

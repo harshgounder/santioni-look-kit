@@ -90,7 +90,7 @@
    {
     "text": "fog.",
     "start": 2.462,
-    "end": 2.874,
+    "end": 2.875,
     "type": "word"
    }
   ]
@@ -365,6 +365,72 @@
    }
   ]
  },
+ "crumble-1": {
+  "text": "Behind her, the old roads crumble.",
+  "voice": "kokoro-82m/af_heart",
+  "words": [
+   {
+    "text": "Behind",
+    "start": 0.5,
+    "end": 0.863,
+    "type": "word"
+   },
+   {
+    "text": " ",
+    "start": 0.863,
+    "end": 0.863,
+    "type": "spacing"
+   },
+   {
+    "text": "her,",
+    "start": 0.863,
+    "end": 1.125,
+    "type": "word"
+   },
+   {
+    "text": "the",
+    "start": 1.2,
+    "end": 1.35,
+    "type": "word"
+   },
+   {
+    "text": " ",
+    "start": 1.35,
+    "end": 1.35,
+    "type": "spacing"
+   },
+   {
+    "text": "old",
+    "start": 1.35,
+    "end": 1.575,
+    "type": "word"
+   },
+   {
+    "text": " ",
+    "start": 1.575,
+    "end": 1.575,
+    "type": "spacing"
+   },
+   {
+    "text": "roads",
+    "start": 1.575,
+    "end": 1.925,
+    "type": "word"
+   },
+   {
+    "text": " ",
+    "start": 1.925,
+    "end": 1.925,
+    "type": "spacing"
+   },
+   {
+    "text": "crumble.",
+    "start": 1.925,
+    "end": 2.41,
+    "type": "word"
+   }
+  ]
+ },
  "map-1": {
   "text": "She stops to draw the last roads.",
   "voice": "kokoro-82m/af_heart",
@@ -444,7 +510,7 @@
    {
     "text": "roads.",
     "start": 1.825,
-    "end": 2.312,
+    "end": 2.311,
     "type": "word"
    }
   ]
@@ -504,7 +570,7 @@
    {
     "text": "finished.",
     "start": 1.225,
-    "end": 1.743,
+    "end": 1.744,
     "type": "word"
    }
   ]

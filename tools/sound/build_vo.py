@@ -1,12 +1,14 @@
 # scratch voice-over for the story script, with word timings for the karaoke captions
-# usage: .venv-vo/bin/python tools/sound/build_vo.py [--voice af_heart] [--speed 0.92]
+# usage: .venv-vo/bin/python tools/sound/build_vo.py [--voice af_heart] [--speed 1.0]   (keep 1.0: below it Kokoro adds a
+#   phantom vowel at clip start, hexgrad/kokoro#344)
 #   reads lab/src/scenes/story-script.json (the same lines the captions show), one clip per caption: vo-<beat>-<n>
 #   TTS: Kokoro-82M (Apache-2.0, CPU). word times come from the model's own durations (English only)
 #   writes lab/public/audio/vo-*.ogg/.m4a (mono file at -20.5 LUFS = -17.5 as played, like the reference; sound
 #   bible 3), adds them to manifest.json, and
 #   lab/public/audio/vo-timestamps.json in the speech-to-text shape the reference used:
 #   { id: { text, words: [ { text, start, end, type: 'word' | 'spacing' } ] } }
-# a final read should be a human voice: record it, align it (ctc-forced-aligner), keep this JSON shape.
+# a final read should be a human voice: record it, align it with an aligner whose MODEL licence allows it (the
+# default ctc-forced-aligner model is CC-BY-NC: not for a shipped kit), keep this JSON shape.
 import argparse, json, subprocess, sys
 from pathlib import Path
 import numpy as np
@@ -39,7 +41,7 @@ def main():
     a = ap.parse_args()
     script = json.loads((ROOT / 'lab/src/scenes/story-script.json').read_text())
     pipe = KPipeline(lang_code='a', repo_id='hexgrad/Kokoro-82M')
-    stamps, manifest_path = {}, OUT / 'manifest.json'
+    stamps, manifest_path, fails = {}, OUT / 'manifest.json', 0
     manifest = json.loads(manifest_path.read_text())
     for beat, lines in script['beats'].items():
         for i, text in enumerate(lines):
@@ -54,10 +56,18 @@ def main():
             # to 48 kHz stereo float for the shared level() step, then mono files
             pcm = subprocess.run(['ffmpeg', '-v', 'error', '-i', str(raw), '-ar', str(SR), '-ac', '2', '-f', 'f32le', '-'], capture_output=True, check=True).stdout
             st = np.frombuffer(pcm, np.float32).reshape(-1, 2).astype(np.float64)
-            m = level(st, MASTERS / f'vo-{vid}.wav', -17.5, -2)          # stereo master, as played
-            encode(MASTERS / f'vo-{vid}.wav', f'vo-{vid}', mono=True)
+            # encode-aware ceiling: lossy encoding raises peaks (vo-crumble-1 came out at -1.3 dBTP from a -2 master),
+            # so if a SHIPPED file (ogg or m4a) peaks over -2, re-level the master lower by the overshoot + 0.4 dB (AAC overshoots most)
             from audio_measure import measure
-            mono = measure(str(OUT / f'vo-{vid}.ogg'))                     # the shipped mono file
+            ceiling = -2.0
+            for attempt in range(8):
+                m = level(st, MASTERS / f'vo-{vid}.wav', -17.5, ceiling)  # stereo master, as played
+                encode(MASTERS / f'vo-{vid}.wav', f'vo-{vid}', mono=True)
+                mono = measure(str(OUT / f'vo-{vid}.ogg'))                 # the shipped mono files
+                aac = measure(str(OUT / f'vo-{vid}.m4a'))
+                over = max(mono['true_peak_dbtp'], aac['true_peak_dbtp']) + 2
+                if over <= 0: break
+                ceiling -= over + 0.4
             manifest['sounds'][f'vo-{vid}'] = {'bus': 'vo', 'loop': False, 'seconds': m['seconds'], 'lufs': m['lufs_i'], 'files': [f'vo-{vid}.ogg', f'vo-{vid}.m4a']}
             # the model's last word also covers the closing punctuation pause (measured +0.18..0.22 s past the
             # speech): end it where the shipped audio actually falls under -42 dBFS
@@ -68,10 +78,13 @@ def main():
             last['end'] = round(max(last['start'] + 0.05, min(last['end'], speech_end + 0.02)), 3)
             stamps[vid] = {'text': text, 'voice': f'kokoro-82m/{a.voice}', 'words': words}
             n = sum(w['type'] == 'word' for w in words)
-            ok = abs(mono['lufs_i'] + 20.5) <= 1.5 and mono['true_peak_dbtp'] <= -2 and n == len(text.split())
-            print(f"{'PASS' if ok else 'FAIL'} vo-{vid:8} {m['seconds']:5.2f}s mono-file lufs {mono['lufs_i']:6.1f} tp {mono['true_peak_dbtp']:5.1f} words {n}/{len(text.split())}")
+            ok = abs(mono['lufs_i'] + 20.5) <= 1.5 and max(mono['true_peak_dbtp'], aac['true_peak_dbtp']) <= -2 and n == len(text.split())
+            fails += not ok
+            print(f"{'PASS' if ok else 'FAIL'} vo-{vid:10} {m['seconds']:5.2f}s mono-file lufs {mono['lufs_i']:6.1f} tp ogg {mono['true_peak_dbtp']:5.1f} m4a {aac['true_peak_dbtp']:5.1f} ceiling {ceiling:5.1f} words {n}/{len(text.split())}")
     manifest_path.write_text(json.dumps(manifest, indent=1) + '\n')
     (OUT / 'vo-timestamps.json').write_text(json.dumps(stamps, indent=1) + '\n')
+    print(f'{fails} gate failures')
+    sys.exit(1 if fails else 0)       # v1 printed FAIL and still exited 0
 
 if __name__ == '__main__':
     main()

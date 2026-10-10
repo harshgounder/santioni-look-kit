@@ -10,6 +10,8 @@ import { createStorySound } from '../audio/storysound.js'
 import { createMapSheet } from '../look/mapsheet.js'
 import { createHold } from '../interaction/hold.js'
 import { createTitleSheet } from '../look/titlesheet.js'
+import { createHatch } from '../look/hatch.js'
+import { createColonnade } from './crumble.js'
 import { flags } from '../flags.js'
 import script from './story-script.json'   // captions = voice-over lines (tools/sound/build_vo.py reads the same file)
 
@@ -17,7 +19,8 @@ import script from './story-script.json'   // captions = voice-over lines (tools
 //   fog   (2.5 screens) regime a: paper + tan, calm establishing walk, camera eases in with progress
 //   night (1.25)        the night plate: ink sky swallows the fog as the beat plays
 //   red   (2)           regime c: close-up on a red ground (#AB1D18 slot)
-export const params = Object.assign(hatchScene.params, panelParams, { model: 'mapmaker-walk', badge: true, badgeLabel: 'scroll' })   // CC0 walk (Quaternius library), baked by art/character
+export const params = Object.assign(hatchScene.params, panelParams, { model: 'mapmaker-walk', badge: true, badgeLabel: 'scroll',
+  crumbleShape: { spread: 0.6, lift: 1.4, spin: 1.8, stagger: 0.6, push: 0.9 } })   // CC0 walk (Quaternius library), baked by art/character
 export const ranges = { ...hatchScene.ranges, ...panelRanges }
 
 // figure staging per beat: rotation (radians, about y), root position, and the walk clip time that matches it
@@ -70,6 +73,13 @@ const beats = [
     insets: [
       { cls: 'inset b', at: 0.35, cam: (f) => ({ pos: [f.foot.x + 0.55, 0.22, f.foot.z + 0.35], look: [f.foot.x, 0.08, f.foot.z] }) },
     ] },
+  // the crumble (slice 2): a code-built colonnade breaks apart as the reader scrolls, top first, stumps stay
+  // (look/crumble.js); red ground with wood grain like the beat before it (reference: pillars under a red sky).
+  // 2 screens so the break is scrubbed over one screen of scroll; the pointer pushes nearby chunks
+  { id: 'crumble', screens: 2, caption: script.beats.crumble, world: 'colonnade',
+    look: (p) => ({ ...p, env: false, sky: '#ab1d18', ground: { type: 'grain', amount: 1, seed: 11 } }),
+    sound: { 'drone-low': 0.45, rumble: (k) => 0.25 + 0.75 * Math.sin(Math.PI * k) }, arrive: 'crack',
+    cam: () => ({ pos: [1.8, 0.7, 10.5], look: [0, 2.6, 0] }) },
   // the hold beat (slice 2 #5): a 4-screen beat (MOTION.md: hold interactions get the most room). holding draws
   // the map's roads (3 s fill, 1 s drain, from the reference); the second caption appears when the map is done
   { id: 'map', screens: 4, caption: script.beats.map, after: script.after?.map ?? [], hold: true,
@@ -110,6 +120,12 @@ export async function create(ctx) {
     })
   }
   const trail = createInkTrail(ctx.renderer)
+  // the crumble beat's own world: its own hatch instance (same params) and scene
+  const colHatch = createHatch(), colonnade = createColonnade(colHatch, { seed: 3 })
+  const colScene = new THREE.Scene(); colScene.add(colonnade.group)
+  const ndc = new THREE.Vector2(); let hasPointer = false
+  addEventListener('pointermove', (e) => { ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); hasPointer = true })
+  window.__colonnade = colonnade
   const mapBeat = beats.find((b) => b.hold)
   const mapSheet = createMapSheet({ seed: 7 })
   const titleSheet = createTitleSheet()
@@ -194,7 +210,7 @@ export async function create(ctx) {
       })
       for (const b of s.beats) {
         if (!b.visible) continue
-        const f = stageFigure(b, t)
+        const f = b.world ? null : stageFigure(b, t)                  // beats with their own world have no figure
         const c = b.cam(b.progress, f)
         aim(c, f)
         const p = b.look(params, b.progress)
@@ -206,6 +222,13 @@ export async function create(ctx) {
           p.title = titleSheet.update([...h1.children])
         }
         constantSpacing(cam, look)
+        if (b.world === 'colonnade') {
+          colHatch.update(params, t)                                       // lineTile already scaled for this camera
+          colonnade.set(params.crumbleShape, b.progress, cam, hasPointer ? ndc : null)
+          panel.renderPanel(b.id, colScene, cam, p, t, { panel: b.el.querySelector('.panel'), boxes: [...b.el.querySelectorAll('.caption')] }, s.y)
+          params.lineTile = baseTile
+          continue
+        }
         const r = f.root
         const [fx, fy] = toCss(v.set(r.x, 0.02, r.z).project(cam)), [sx] = toCss(w.set(r.x + 0.45, 0.02, r.z).project(cam))
         const shadow = p.env === false || p.figure === false ? null : { x: fx + (sx - fx) * 0.35, y: fy, w: Math.abs(sx - fx) }   // no figure, no cast shadow

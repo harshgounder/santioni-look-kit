@@ -247,7 +247,7 @@
    "bus": "vo",
    "loop": false,
    "seconds": 3.675,
-   "lufs": -17.5,
+   "lufs": -17.6,
    "files": [
     "vo-fog-1.ogg",
     "vo-fog-1.m4a"
@@ -257,7 +257,7 @@
    "bus": "vo",
    "loop": false,
    "seconds": 4.05,
-   "lufs": -17.5,
+   "lufs": -17.6,
    "files": [
     "vo-fog-2.ogg",
     "vo-fog-2.m4a"
@@ -277,7 +277,7 @@
    "bus": "vo",
    "loop": false,
    "seconds": 3.85,
-   "lufs": -17.5,
+   "lufs": -17.7,
    "files": [
     "vo-red-1.ogg",
     "vo-red-1.m4a"
@@ -301,6 +301,38 @@
    "files": [
     "vo-map-2.ogg",
     "vo-map-2.m4a"
+   ]
+  },
+  "rumble": {
+   "bus": "sfx",
+   "loop": true,
+   "seconds": 8.0,
+   "pad": 0.5,
+   "lufs": -30.0,
+   "files": [
+    "rumble.ogg",
+    "rumble.m4a"
+   ]
+  },
+  "crack": {
+   "bus": "sfx",
+   "loop": false,
+   "seconds": 1.8,
+   "pad": 0.0,
+   "lufs": -29.1,
+   "files": [
+    "crack.ogg",
+    "crack.m4a"
+   ]
+  },
+  "vo-crumble-1": {
+   "bus": "vo",
+   "loop": false,
+   "seconds": 3.225,
+   "lufs": -17.6,
+   "files": [
+    "vo-crumble-1.ogg",
+    "vo-crumble-1.m4a"
    ]
   }
  }

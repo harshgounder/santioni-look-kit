@@ -21,6 +21,7 @@ BANDS = {
     'fog':   [('black (calm)', B, 25, 33, 'all', 'regime a calm 25-33'), ('colour', S, 0, 8, 'all', 'regime a colour 0-8')],
     'night': [('black (night plate)', B, 88, 100, 'last', 'night plate 88-100 once the gouges have closed')],
     'red':   [('red ground', S, 50, 90, 'all', 'regime c ground 50-90')],
+    'crumble': [('red ground', S, 50, 90, 'all', 'regime c ground 50-90 (reference PillarCrumble: red sky 36-71)')],
     'map':   [('solid share of black', SOLID, 70, 91, 'all', 'deliberate engraved band 77-79 (bible 2: 85-91 for figures); floor 70 is this tool\'s choice')],
 }
 
