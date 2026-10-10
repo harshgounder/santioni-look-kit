@@ -66,6 +66,26 @@ export async function create({ renderer, camera }) {
   let clip = THREE.AnimationClip.findByName(animations, params.clip) ?? animations[0]
   if (clip && !gltf.animations.length) clip = retargetByName(clip, model)
   if (clip) mixer.clipAction(clip).play()
+  // foot plants of the clip, found once: each foot's height over two cycles with hysteresis (lift 6 cm to re-arm,
+  // plant below 2 cm over its lowest point). footsteps fire when a beat's walk time crosses these phases, so they
+  // follow a scroll-scrubbed walk exactly and never read bones posed by another beat (review 2026-10-11)
+  const plants = []
+  if (clip) {
+    const feet = []; model.traverse((o) => { if (o.isBone && /(Left|Right)Foot$/.test(o.name)) feet.push(o) })
+    const N = 240, v = new THREE.Vector3()
+    const h = feet.map(() => [])
+    for (let i = 0; i < N; i++) { mixer.setTime((i / N) * clip.duration); model.updateMatrixWorld(true); feet.forEach((f, j) => h[j].push(f.getWorldPosition(v).y)) }
+    feet.forEach((f, j) => {
+      const lo = Math.min(...h[j]); let armed = false
+      for (let i = 0; i < 2 * N; i++) {
+        const y = h[j][i % N]
+        if (y > lo + 0.06) armed = true
+        else if (armed && y < lo + 0.02) { armed = false; if (i >= N || !plants.some((p) => p.left === /Left/.test(f.name) && Math.abs(p.t - (i % N) / N * clip.duration) < 0.05)) plants.push({ t: ((i % N) / N) * clip.duration, left: /Left/.test(f.name) }) }
+      }
+    })
+    const uniq = []; for (const p of plants.sort((a, b) => a.t - b.t)) if (!uniq.some((q) => q.left === p.left && Math.abs(q.t - p.t) < 0.05)) uniq.push(p)
+    plants.length = 0; plants.push(...uniq)
+  }
 
   camera.position.set(0, 1.0, 3.8)
   camera.lookAt(0, 0.9, 0)
@@ -75,7 +95,11 @@ export async function create({ renderer, camera }) {
     scene,
     model,
     clips: animations.map((c) => c.name),
-    get walking() { return !params.rest && params.animate && !!clip },
+    get walking() { return !params.rest && !!clip },             // time-driven or scroll-scrubbed (story beats)
+    clipDuration: clip?.duration ?? 0,
+    plants,
+    // scroll-driven walks set the clip time themselves (story beats with `walk`)
+    setWalkTime(t) { if (clip) mixer.setTime(t) },
     update(t) {
       scene.background = new THREE.Color(params.paper)
       if (params.rest) for (const [b, p, q, k] of restPose) { b.position.copy(p); b.quaternion.copy(q); b.scale.copy(k) } // rest pose, no animation

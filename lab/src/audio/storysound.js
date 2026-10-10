@@ -24,9 +24,7 @@ export function createStorySound(audio, { world, gate, base = `${import.meta.env
   }))
   let lit = null
   const arrived = new Set()
-  const feet = []
-  world.model?.traverse((o) => { if (o.isBone && /(Left|Right)Foot$/.test(o.name)) feet.push({ bone: o, left: /Left/.test(o.name), ground: Infinity, armed: false }) })
-  const p = new THREE.Vector3()
+  const lastWalk = new Map()
   const ptr = { x: innerWidth / 2, y: 0, speed: 0, lx: null, ly: null }
   addEventListener('pointermove', (e) => { ptr.x = e.clientX; ptr.y = e.clientY })
 
@@ -74,14 +72,19 @@ export function createStorySound(audio, { world, gate, base = `${import.meta.env
     }
     for (const name of ['drone-low', 'fog-air', 'night', 'motif', 'wind']) audio.loop(name, mix[name] ?? 0)
 
-    // footsteps with hysteresis: a foot must lift 6 cm above its ground level before its next plant counts
-    // (a plain "lowest point" test fired 26 times in 3 s: the height jitters around each plant)
-    const walkShare = gate?.open ? 0 : (mix.steps ?? 0)
-    if (world.walking && walkShare > 0.05) for (const f of feet) {
-      const y = f.bone.getWorldPosition(p).y
-      f.ground = Math.min(y, f.ground + dt * 0.02)                       // slowly forgets, follows the floor
-      if (y > f.ground + 0.06) f.armed = true
-      else if (f.armed && y < f.ground + 0.02) { f.armed = false; audio.play('step', { gain: 0.8 * walkShare, pan: f.left ? -0.15 : 0.15 }) }
+    // footsteps: a step when a beat's own walk time crosses a foot plant of the clip (world.plants), forwards or
+    // backwards (scrolling up walks her back), at most 2 per frame; gain = the beat's screen share x its steps level
+    const D = world.clipDuration
+    if (world.walking && D > 0 && !gate?.open) for (const b of s.beats) {
+      const g = Math.max(0, 1 - Math.abs(b.offset) / vh) * (typeof b.sound?.steps === 'function' ? b.sound.steps(b.progress) : b.sound?.steps ?? 0)
+      const prev = lastWalk.get(b.id), now = b.walkT
+      if (now === undefined) continue
+      lastWalk.set(b.id, now)
+      if (prev === undefined || g < 0.05 || prev === now) continue
+      const lo = Math.min(prev, now), hi = Math.max(prev, now); let n = 0
+      for (const pl of world.plants) for (let k = Math.ceil((lo - pl.t) / D); pl.t + k * D <= hi && n < 2; k++) {
+        if (pl.t + k * D > lo) { audio.play('step', { gain: 0.8 * g, pan: pl.left ? -0.15 : 0.15 }); n++ }
+      }
     }
 
     // drawing: speed in px/s from pointer motion, eased

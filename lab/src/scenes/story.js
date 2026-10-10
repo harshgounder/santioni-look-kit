@@ -20,6 +20,12 @@ import script from './story-script.json'   // captions = voice-over lines (tools
 export const params = Object.assign(hatchScene.params, panelParams, { model: 'mapmaker-walk', badge: true, badgeLabel: 'scroll' })   // CC0 walk (Quaternius library), baked by art/character
 export const ranges = { ...hatchScene.ranges, ...panelRanges }
 
+// figure staging per beat: rotation (radians, about y), root position, and the walk clip time that matches it
+const SPEED = 1.081                               // m/s, measured by tools/stride.mjs for the CC0 walk
+const walkAcross = (k, x0, x1, rot) => ({ rot, pos: [x0 + (x1 - x0) * k, 0, 0], walkT: (Math.abs(x1 - x0) * k) / SPEED })
+const walkAway = (k, z0, z1) => ({ rot: Math.PI, pos: [0, 0, z0 + (z1 - z0) * k], walkT: (Math.abs(z1 - z0) * k) / SPEED })
+const standWalk = (k, t) => ({ rot: 0, pos: [0, 0, 0], walkT: t })   // walking on the spot, time-driven
+
 const beats = [
   // title plate (slice 2 titles): ink sky, a fog bank rising from the bottom, the title in the display face
   // (Gloock, OFL; closest free match to the reference by measurement, see logs/LOG.md 2026-10-11)
@@ -33,11 +39,14 @@ const beats = [
     // sound (audio/storysound.js): loop gains, scaled by the beat's share of the screen; steps = footsteps
     // bed mix per beat as played: -24 +- 3 LUFS, about 6 dB under the voice (sound bible 3; measured by test-sound)
     sound: { 'drone-low': 0.36, 'fog-air': 0.45, wind: 0.4, steps: 1 },
-    cam: (k) => [0, 1.0, 3.9 - 0.5 * k, 0.9],
-    // inset close-ups (comic insets): appear at progress `at`, own camera [x, y, z, lookY, lookX], tan ground
+    // staging (art/QUALITY-AUDIT.md fix 2): a profile walk ACROSS a wide landscape, scrubbed by the scroll at the
+    // clip's own ground speed (tools/stride.mjs: 1.081 m/s) so the planted foot never slides; figure small
+    stage: (k) => walkAcross(k, -1.7, 1.5, Math.PI / 2),
+    cam: (k, f) => ({ pos: [f.root.x * 0.35, 1.15, 6.6], look: [f.root.x * 0.35, 0.95, 0] }),
+    // inset close-ups aimed at bones each frame: the face in profile, then the hand
     insets: [
-      { cls: 'inset a', at: 0.15, cam: [0.16, 1.56, 0.85, 1.55, 0.02] },
-      { cls: 'inset b', at: 0.45, cam: [0.55, 1.02, 0.75, 0.93, 0.28] },
+      { cls: 'inset a', at: 0.15, cam: (f) => ({ pos: [f.head.x + 0.18, f.head.y + 0.02, f.head.z + 0.75], look: [f.head.x + 0.05, f.head.y - 0.04, f.head.z] }) },
+      { cls: 'inset b', at: 0.45, cam: (f) => ({ pos: [f.hand.x + 0.1, f.hand.y + 0.12, f.hand.z + 0.6], look: [f.hand.x, f.hand.y, f.hand.z] }) },
     ] },
   { id: 'night', screens: 1.25, caption: script.beats.night,
     // the night plate: gouge cuts close in from below until the panel is solid ink (reference 10400-10850);
@@ -48,8 +57,14 @@ const beats = [
     cam: (k) => [0, 1.0, 3.4, 0.9] },
   { id: 'red', screens: 2, caption: script.beats.red,
     look: (p) => ({ ...p, env: false, sky: '#ab1d18', mid: '#b09c76', trail: true, ground: { type: 'grain', amount: 1, seed: 7 } }),
-    sound: { motif: 1, 'drone-low': 0.5, draw: 1 }, arrive: 'tear',
-    cam: (k) => [0.15, 1.45, 1.6 - 0.2 * k, 1.38] },
+    // motif 0.6: at 1.0 this beat's bed mix was -19.5 LUFS (louder than the band; a 4 s test window hid it)
+    sound: { motif: 0.6, 'drone-low': 0.5, draw: 1 }, arrive: 'tear',
+    // from behind and below: she walks away into the red (reference 14450), a feet inset halfway
+    stage: (k) => walkAway(k, 0.4, -1.4),
+    cam: (k, f) => ({ pos: [0.35, 0.55, f.root.z + 2.3], look: [0.05, 1.35, f.root.z] }),
+    insets: [
+      { cls: 'inset b', at: 0.35, cam: (f) => ({ pos: [f.foot.x + 0.55, 0.22, f.foot.z + 0.35], look: [f.foot.x, 0.08, f.foot.z] }) },
+    ] },
   // the hold beat (slice 2 #5): a 4-screen beat (MOTION.md: hold interactions get the most room). holding draws
   // the map's roads (3 s fill, 1 s drain, from the reference); the second caption appears when the map is done
   { id: 'map', screens: 4, caption: script.beats.map, after: script.after?.map ?? [], hold: true,
@@ -116,9 +131,28 @@ export async function create(ctx) {
   // keep hatch lines about the same size on screen at any zoom (close-ups were getting fat lines):
   // scale line density by the reference distance over this camera's distance to what it looks at
   const baseTile = params.lineTile
-  const constantSpacing = (c, lookY) => {
-    params.lineTile = baseTile * (3.9 / Math.max(0.3, Math.hypot(c.position.x, c.position.y - lookY, c.position.z)))
+  const constantSpacing = (c, target) => {
+    params.lineTile = baseTile * (3.9 / Math.max(0.3, c.position.distanceTo(target)))
     world.update(lastT)
+  }
+  // apply a beat's staging to the shared figure and return bone positions for its cameras
+  const bone = (re) => { let b = null; world.model.traverse((o) => { if (!b && o.isBone && re.test(o.name)) b = o }); return b }
+  const bones = { head: bone(/Head$/), hand: bone(/RightHand$/), foot: bone(/LeftFoot$/) }
+  const look = new THREE.Vector3()
+  const stageFigure = (b, t) => {
+    const st = (b.stage ?? standWalk)(b.progress, t)
+    b.walkT = st.walkT                                                  // footsteps read this (audio/storysound.js)
+    world.model.rotation.y = st.rot; world.model.position.set(...st.pos)
+    params.animate = false; params.pose = st.walkT
+    world.update(t); world.model.updateMatrixWorld(true)
+    const wp = (o) => (o ? o.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3())
+    return { root: world.model.position.clone(), head: wp(bones.head), hand: wp(bones.hand), foot: wp(bones.foot) }
+  }
+  // a camera is { pos, look } (world metres) or the older [x, y, z, lookY] array
+  const aim = (c) => {
+    if (Array.isArray(c)) { cam.position.set(c[0], c[1], c[2]); look.set(c[0] * 0.3, c[3], 0) }
+    else { cam.position.set(...c.pos); look.set(...c.look) }
+    cam.lookAt(look); cam.updateMatrixWorld()
   }
   let lastT = 0
 
@@ -153,9 +187,9 @@ export async function create(ctx) {
       })
       for (const b of s.beats) {
         if (!b.visible) continue
-        const [x, y, z, ty] = b.cam(b.progress)
-        cam.position.set(x, y, z); cam.lookAt(x * 0.3, ty, 0)
-        cam.updateMatrixWorld()
+        const f = stageFigure(b, t)
+        const c = b.cam(b.progress, f)
+        aim(c, f)
         const p = b.look(params, b.progress)
         if (p.trail) p.trail = trailTex
         if (b.hold) p.map = mapSheet.update(b.el.querySelector('.panel').getBoundingClientRect(), holdP, still.matches ? 0 : b.progress)
@@ -164,8 +198,9 @@ export async function create(ctx) {
           h1.style.transform = still.matches ? '' : `translateY(${(-b.progress * 40).toFixed(1)}px)`   // slow drift up with the scroll
           p.title = titleSheet.update([...h1.children])
         }
-        constantSpacing(cam, 0.9)
-        const [fx, fy] = toCss(v.set(0, 0.02, 0).project(cam)), [sx] = toCss(w.set(0.45, 0.02, 0).project(cam))
+        constantSpacing(cam, look)
+        const r = f.root
+        const [fx, fy] = toCss(v.set(r.x, 0.02, r.z).project(cam)), [sx] = toCss(w.set(r.x + 0.45, 0.02, r.z).project(cam))
         const shadow = p.env === false || p.figure === false ? null : { x: fx + (sx - fx) * 0.35, y: fy, w: Math.abs(sx - fx) }   // no figure, no cast shadow
         panel.renderPanel(b.id, world.scene, cam, p, t, { panel: b.el.querySelector('.panel'), boxes: [...b.el.querySelectorAll('.caption:not(.after), .caption.shown')], shadow }, s.y)
         ;(b.insets ?? []).forEach((n, i) => {
@@ -174,9 +209,8 @@ export async function create(ctx) {
           el.style.visibility = k > 0 ? 'visible' : 'hidden'
           el.style.transform = `translateY(${(1 - k * k * (3 - 2 * k)) * 90}px)`
           if (k <= 0) return
-          const [ix, iy, iz, ily, ilx] = n.cam
-          cam.position.set(ix, iy, iz); cam.lookAt(ilx, ily, 0); cam.updateMatrixWorld()
-          constantSpacing(cam, ily)
+          aim(n.cam(f), f)
+          constantSpacing(cam, look)
           panel.renderPanel(`${b.id}-inset${i}`, world.scene, cam, { ...p, env: false, sky: p.mid }, t, { panel: el, fit: true }, s.y)
         })
         params.lineTile = baseTile

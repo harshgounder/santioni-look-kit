@@ -43,15 +43,35 @@ const nLoops = Object.values(manifest).filter((s) => s.loop).length
 check('every file decoded, every loop running', d.state === 'running' && d.buffers === Object.keys(manifest).length && d.loops.length === nLoops, `(buffers ${d.buffers}/${Object.keys(manifest).length}, loops ${d.loops.length}/${nLoops})`)
 check('toggle says on', d.pressed === 'true')
 
+// 2a. every beat's bed mix from the files' measured loudness and the beat's gains (uncorrelated loops add in
+// power): deterministic, unlike a short recording of a melodic loop (+-3 LU by window; review 2026-10-11)
+const mixes = await p.evaluate(async () => {
+  const man = (await (await fetch('/audio/manifest.json')).json()).sounds
+  return window.__story.update().beats.map((b) => {
+    const at = (k) => Object.entries(b.sound ?? {}).filter(([n]) => man[n]?.loop).map(([n, g]) => [n, typeof g === 'function' ? g(k) : g])
+    const lufs = (k) => { const pw = at(k).reduce((s, [n, g]) => s + g * g * 10 ** (man[n].lufs / 10), 0); return pw > 0 ? 10 * Math.log10(pw) : -99 }
+    return [b.id, Math.max(lufs(0), lufs(0.5), lufs(1)).toFixed(1)]
+  })
+})
+check('every beat bed mix (loudest point) inside -27..-21 LUFS', mixes.every(([, l]) => l >= -27 && l <= -21), `(${mixes.map((m) => m.join(' ')).join(', ')})`)
+
 // 2. beds follow beats
 await goBeat(p, 'fog'); await sleep(2500); d = await dbg(p)
 check('fog beat: fog-air + wind up, motif silent', gain(d, 'fog-air') > 0.3 && gain(d, 'wind') > 0.3 && gain(d, 'motif') < 0.05, `(fog-air ${gain(d, 'fog-air')}, wind ${gain(d, 'wind')}, motif ${gain(d, 'motif')})`)
 // footsteps: count step plays while the walk runs (only when the local walk bake exists)
 await p.evaluate(() => { window.__steps = 0; const play = window.__audio.play; window.__audio.play = (n, o) => { if (n === 'step') window.__steps++; return play(n, o) }; return true })
-await sleep(3000)
-const steps = await p.evaluate(() => window.__steps)
+// the fog walk is scrubbed by the scroll: still reader = no steps; scrolling the beat's pinned range from 15% to
+// 85% walks 0.7 x 3.2 m = 2.24 m = 1.55 strides = about 3 steps (2 per stride)
+await sleep(1500)
+const stillSteps = await p.evaluate(() => window.__steps)
+const fogB = await p.evaluate(() => { const b = window.__story.update().beats.find((x) => x.id === 'fog'); return { top: b.top, run: b.height - innerHeight } })
+for (let i = 0; i <= 60; i++) { await p.evaluate((y) => scrollTo(0, y), Math.round(fogB.top + fogB.run * (0.15 + 0.7 * i / 60))); await sleep(50) }
+await sleep(800)
+const steps = (await p.evaluate(() => window.__steps)) - stillSteps
 const isWalk = await p.evaluate(() => window.__world.walking)
-check('footsteps follow the walk: 3-10 in 3 s (about 2 per s)', isWalk ? steps >= 3 && steps <= 10 : steps === 0, `(walking=${isWalk}, steps=${steps})`)
+check('no footsteps while the reader is still (walk is scroll-driven)', stillSteps === 0, `(steps=${stillSteps})`)
+check('footsteps follow the scrolled walk: 2-5 over 70% of the fog beat (stride maths: ~3)', isWalk ? steps >= 2 && steps <= 5 : steps === 0, `(walking=${isWalk}, steps=${steps})`)
+await goBeat(p, 'fog'); await sleep(1500)
 // record what a listener hears in a beat (4 s), measured later with tools/audio_measure.py
 async function record(page, name) {
   const b64 = await page.evaluate(async () => {
@@ -70,7 +90,7 @@ async function record(page, name) {
 await p.waitForFunction(() => { const d = window.__audio.debug(); return !d.vo && !d.queue.length }, { timeout: 20000 }).catch(() => {})
 await p.evaluate(() => window.__audio.busGain('vo', 0)); await sleep(1500)
 let m = await record(p, 'fog')
-check('fog beat bed mix -24 +- 3 LUFS (6 dB under the voice)', m.lufs_i >= -27 && m.lufs_i <= -21, `(${m.lufs_i} LUFS, tp ${m.true_peak_dbtp})`)
+check('fog beat recording audible, peaks under -1 dBTP', m.lufs_i > -35 && m.true_peak_dbtp <= -1, `(${m.lufs_i} LUFS in a 4 s window, tp ${m.true_peak_dbtp})`)
 await goBeat(p, 'red'); await sleep(3500); d = await dbg(p)
 check('red beat: motif up, fog-air down', gain(d, 'motif') > 0.5 && gain(d, 'fog-air') < 0.1, `(motif ${gain(d, 'motif')}, fog-air ${gain(d, 'fog-air')})`)
 // drawing: pen-scratch follows pointer speed on the red beat
@@ -80,7 +100,7 @@ check('drawing raises the pen-scratch loop', gain(d, 'pen-scratch') > 0.2, `(pen
 await sleep(1500); d = await dbg(p)
 check('pen-scratch falls when the pointer stops', gain(d, 'pen-scratch') < 0.1, `(pen ${gain(d, 'pen-scratch')})`)
 m = await record(p, 'red')
-check('red beat bed mix -24 +- 3 LUFS, peaks under -1 dBTP', m.lufs_i >= -27 && m.lufs_i <= -21 && m.true_peak_dbtp <= -1, `(${m.lufs_i} LUFS, tp ${m.true_peak_dbtp})`)
+check('red beat recording audible, peaks under -1 dBTP', m.lufs_i > -35 && m.true_peak_dbtp <= -1, `(${m.lufs_i} LUFS in a 4 s window, tp ${m.true_peak_dbtp})`)
 
 // 2b. voice-over: waits for the reader, ducks the music, karaoke follows the words
 p.evaluate(() => window.__audio.busGain('vo', 1))
