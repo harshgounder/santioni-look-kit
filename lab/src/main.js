@@ -60,6 +60,7 @@ const lab = (window.__lab = {
   frames: 0,
   ready: false,
   params: mod.params,   // live scene params, for probes (tools/inset-probe.mjs)
+  world,                // the scene's world object, for probes (tools/retarget-probe.mjs)
   capture: (t = flags.t ?? 0) => (frame(t), renderer.domElement.toDataURL('image/png')),
   // ms per frame with the GPU finished each time (WebGL: 1-pixel readback; WebGPU: queue done)
   async bench(n = 200) {

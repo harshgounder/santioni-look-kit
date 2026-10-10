@@ -26,6 +26,8 @@ ff68294 slice-2 review fixes + titles
 ca77df4 engraved ground marks
 d8884ac staging + footsteps + red mix fix
 f935f72 measure.py v2
+de0c4b1 slice-1 fixes 7 6 16 9 14 10 15
+ac8e409 slice-1 fixes 17 11 5 + reviewer fixes
 EOF
 echo "== nothing of the reference ships"
 [ -z "$(git ls-files | grep -E '^original/|D5-frames|m1/frames|\.local.*\.glb|quaternius-ual-standard\.glb|fonts-src')" ] && ok "no reference/local-only files tracked" || bad "reference or local-only files are tracked"
@@ -39,7 +41,7 @@ for f in HANDOFF-2026-10-10.md STATE-LEDGER.md art/ART-BIBLE.md art/SOUND-BIBLE.
   lab/tools/measure.py lab/tools/gate_selftest.py lab/tools/beats.mjs lab/tools/test-sound.mjs lab/tools/test-hold.mjs \
   lab/tools/test-agegate.mjs lab/tools/test-resize.mjs tools/sound/build_sound.py tools/sound/build_vo.py tools/audio_measure.py \
   lab/tools/inset-probe.mjs lab/tools/probe-story.mjs lab/tools/test_trail_rate.py lab/tools/shot.mjs \
-  lab/tools/swim-probe.mjs lab/tools/test-longrun.mjs THIRD-PARTY-NOTICES.md; do
+  lab/tools/swim-probe.mjs lab/tools/test-longrun.mjs lab/tools/retarget-probe.mjs THIRD-PARTY-NOTICES.md; do
   [ -f "$f" ] && ok "file $f" || bad "missing $f"
 done
 chk "manifest has exactly 28 sounds (6 loops, 16 one-shots, 6 voice clips)" "[ \$(python3 -c 'import json;print(len(json.load(open(\"lab/public/audio/manifest.json\"))[\"sounds\"]))') -eq 28 ]"
@@ -62,6 +64,8 @@ if [ "$1" != "--quick" ]; then
   echo "$out" | grep -q '^PASS' && ok "inset-probe after a resize: $out" || bad "inset-probe after a resize: $out"
   run swim-probe "PASS hatch lines fixed on the surface in world units"
   run test-longrun "PASS marks unchanged after 1 h and 100 h"
+  out=$(cd lab && timeout 900 node tools/retarget-probe.mjs 2>&1 | tail -1)   # needs local test files; SKIP on a fresh clone
+  echo "$out" | grep -qE '^(PASS|SKIP)' && ok "retarget-probe: $out" || bad "retarget-probe: $out"
   out=$(cd lab && timeout 900 node tools/beats.mjs --dead 2.5 2>&1 | grep -cE '^live')
   [ "$out" = "5" ] && ok "beats.mjs: 5/5 beats live (title fog night red map)" || bad "beats.mjs: $out/5 live"
 fi

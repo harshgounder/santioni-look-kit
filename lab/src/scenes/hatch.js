@@ -5,25 +5,62 @@ import { createHatch, hatchParams, hatchRanges } from '../look/hatch.js'
 
 // GLSL material on WebGLRenderer, TSL material on WebGPURenderer (same params, same update API)
 
-// S1b: the hatch look on a walking test character (three.js example models, local only, never shipped)
-// model: our own character lives in chars/, three.js test models in models/ (local only).
-// animSource: where the walk clip comes from when the model has none (matched by Mixamo bone names)
-export const params = { ...hatchParams, model: 'Xbot', animSource: 'Xbot', clip: 'walk', animate: true, pose: 0.4, rest: false }
+// the hatch look on a walking character. model: our own character lives in chars/ (shipped), the three.js test
+// models (Xbot, Soldier) in models/ (local only, never shipped; the GUI lists them for local tests).
+// animSource: where the walk clip comes from when the model has none (same bone names, retargetFromRest); null = none
+// default = our shipped character with its CC0 walk (works on a fresh clone); the three.js test models are local only
+export const params = { ...hatchParams, model: 'mapmaker-walk', animSource: null, clip: 'walk', animate: true, pose: 0.4, rest: false }
 export const ranges = { ...hatchRanges, model: { options: { Xbot: 'Xbot', Soldier: 'Soldier', mapmaker: 'mapmaker', 'mapmaker (CC0 walk)': 'mapmaker-walk', 'mapmaker (Xbot walk, local)': 'mapmaker-walk.local' } }, pose: { min: 0, max: 2 } }
 // our character ships meshopt-compressed (.min.glb, gltf-transform); the three.js test models are plain
 const modelUrl = (name) => `${import.meta.env.BASE_URL}${name.startsWith('mapmaker') ? `chars/${name}.min` : `models/${name}`}.glb`
 
-// a clip borrowed from another Mixamo-named rig: keep rotations; keep the hips position but rescale it by the
-// ratio of the two rigs' rest hip heights (the source may be in cm under a 0.01 scale, ours is in metres)
-function retargetByName(clip, model) {
-  const hips = model.getObjectByProperty('isBone', true)
-  const track = clip.tracks.find((t) => /Hips\.position$/.test(t.name))
-  const ratio = hips && track ? hips.position.y / track.values[1] : 1
-  const tracks = clip.tracks.filter((t) => t.name.endsWith('.quaternion') || t === track).map((t) => {
-    if (t !== track) return t
-    const scaled = t.clone(); for (let i = 0; i < scaled.values.length; i++) scaled.values[i] *= ratio
-    return scaled
-  })
+// a clip borrowed from another rig with the same bone NAMES (e.g. a Mixamo walk on our Mixamo-named rig), retargeted
+// in world space with the same rules as art/character/retarget.py (the Blender bake), parents first:
+//   torso, legs, head: the source bone's CHANGE from its own rest, applied to our rest (bone rolls differ)
+//   arms (Shoulder, Arm, ForeArm, Hand): swing our bone so it points where the source bone points (the rests
+//     differ: T-pose source, A-pose ours; change-from-rest put the hands crossed in front of the chest)
+//   fingers and bones the source lacks: rest
+// v1 copied local rotations by name: arms thrown up, legs crumpled (review #8). the hips also move by the source's
+// displacement from rest, scaled by the ratio of rest hip heights (cm vs m rigs). sampled at `fps`.
+// checked against the Blender bake by lab/tools/retarget-probe.mjs.
+function retargetFromRest(clip, source, target, fps = 30) {
+  const bonesOf = (root) => { const m = new Map(); root.traverse((o) => { if (o.isBone) m.set(o.name, o) }); return m }
+  const src = bonesOf(source), dst = bonesOf(target)
+  const order = [...dst.values()]                                  // traverse order = parents before children
+  const q = (o) => o.getWorldQuaternion(new THREE.Quaternion()), pos = (o) => o.getWorldPosition(new THREE.Vector3())
+  source.updateMatrixWorld(true); target.updateMatrixWorld(true)
+  const srcRest = new Map([...src].map(([n, o]) => [n, q(o)])), dstRest = new Map(order.map((o) => [o.name, q(o)]))
+  const dstLocalRest = new Map(order.map((o) => [o.name, o.quaternion.clone()]))
+  const isFinger = (n) => /Hand(Thumb|Index|Middle|Ring|Pinky)\d/.test(n)
+  const isArm = (n) => /(Shoulder|Arm|ForeArm|Hand)$/.test(n)
+  // an arm bone's direction = towards its child (three.js bones have no tail); a hand points at its middle finger
+  const childOf = (b) => { const kids = b.children.filter((c) => c.isBone && src.has(c.name)); return kids.find((c) => /Middle1$/.test(c.name)) ?? kids[0] }
+  const dirRest = new Map(order.filter((b) => isArm(b.name) && childOf(b)).map((b) => [b.name, pos(childOf(b)).sub(pos(b)).normalize()]))
+  const tHips = order.find((o) => /Hips$/.test(o.name)) ?? order[0], hipsName = tHips.name, sHips = src.get(hipsName)
+  const sHips0 = sHips && pos(sHips), tHips0 = pos(tHips), ratio = sHips ? tHips0.y / Math.max(1e-6, sHips0.y) : 1
+  const parentInv = tHips.parent.matrixWorld.clone().invert()     // the hips' parent (armature node) does not move
+  const mixer = new THREE.AnimationMixer(source); mixer.clipAction(clip).play()
+  const n = Math.max(2, Math.round(clip.duration * fps) + 1), times = [], rot = new Map(order.map((o) => [o.name, []])), hp = []
+  const world = new Map(), d = new THREE.Quaternion(), w = new THREE.Quaternion(), l = new THREE.Quaternion(), pq = new THREE.Quaternion()
+  for (let k = 0; k < n; k++) {
+    const t = (k / (n - 1)) * clip.duration; times.push(t)
+    mixer.setTime(t); source.updateMatrixWorld(true)
+    for (const b of order) {
+      const parentW = b.parent?.isBone ? world.get(b.parent.name) : b.parent.getWorldQuaternion(pq)
+      const s = src.get(b.name)
+      if (s && dirRest.has(b.name)) {                                 // arms: swing to the source's direction
+        const c = src.get(childOf(b).name), ds = pos(c).sub(pos(s)).normalize()
+        w.setFromUnitVectors(dirRest.get(b.name), ds).multiply(dstRest.get(b.name))
+      } else if (s && !isFinger(b.name)) { d.multiplyQuaternions(q(s), srcRest.get(b.name).clone().invert()); w.multiplyQuaternions(d, dstRest.get(b.name)) }
+      else w.multiplyQuaternions(parentW, dstLocalRest.get(b.name))     // fingers + bones the source lacks: rest
+      l.copy(parentW).invert().multiply(w)
+      world.set(b.name, w.clone()); rot.get(b.name).push(l.x, l.y, l.z, l.w)
+    }
+    if (sHips) { const p = tHips0.clone().addScaledVector(pos(sHips).sub(sHips0), ratio).applyMatrix4(parentInv); hp.push(p.x, p.y, p.z) }
+  }
+  mixer.stopAllAction(); mixer.uncacheRoot(source)
+  const tracks = order.map((b) => new THREE.QuaternionKeyframeTrack(`${b.name}.quaternion`, times, rot.get(b.name)))
+  if (sHips) tracks.push(new THREE.VectorKeyframeTrack(`${hipsName}.position`, times, hp))
   return new THREE.AnimationClip(clip.name, clip.duration, tracks)
 }
 
@@ -56,7 +93,8 @@ export async function create({ renderer, camera }) {
   const tryLoad = (name) => loader.loadAsync(modelUrl(name)).catch(() => (console.warn(`model ${name} missing (local only), skipped`), null))
   let gltf = await tryLoad(params.model)
   if (!gltf) { params.model = 'mapmaker'; gltf = await loader.loadAsync(modelUrl('mapmaker')) }
-  const animations = gltf.animations.length ? gltf.animations : (await tryLoad(params.animSource))?.animations ?? []
+  const borrowed = gltf.animations.length || !params.animSource ? null : await tryLoad(params.animSource)
+  const animations = gltf.animations.length ? gltf.animations : borrowed?.animations ?? []
   if (!animations.length) params.rest = true
   const model = gltf.scene
   // rest pose = the bones' transforms as loaded (glTF rest), taken before anything poses them (bakeHatchPos does).
@@ -67,7 +105,7 @@ export async function create({ renderer, camera }) {
   const hulls = []
   const mixer = new THREE.AnimationMixer(model)
   let clip = THREE.AnimationClip.findByName(animations, params.clip) ?? animations[0]
-  if (clip && !gltf.animations.length) clip = retargetByName(clip, model)
+  if (clip && !gltf.animations.length) clip = retargetFromRest(clip, borrowed.scene, model)
   if (clip) mixer.clipAction(clip).play()
   const baked = clip ? bakeHatchPos(model, mixer, clip) : 0
   model.traverse((o) => {
@@ -117,6 +155,7 @@ export async function create({ renderer, camera }) {
     model,
     clips: animations.map((c) => c.name),
     hatchBakeMs: baked,
+    loader,                                                       // the meshopt-ready GLTFLoader, for extra models
     get walking() { return !params.rest && !!clip },             // time-driven or scroll-scrubbed (story beats)
     clipDuration: clip?.duration ?? 0,
     plants,
