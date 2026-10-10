@@ -54,7 +54,10 @@ export function createStorySound(audio, { world, gate, base = `${import.meta.env
       if (b.active && !arrived.has(b.id) && audio.ready && audio.state === 'running') {
         arrived.add(b.id)
         audio.play(b.arrive ?? 'whoosh', { gain: 0.9 })
-        b.el.querySelectorAll('.caption').forEach((_, i) => { audio.play('tick', { when: 0.35 + i * 0.3, pan: i ? 0.35 : -0.35 }); audio.queueVo(`${b.id}-${i + 1}`) })
+        b.el.querySelectorAll('.caption').forEach((c, i) => {             // captions marked .after wait for their cue
+          if (c.matches('.after:not(.shown)')) return
+          audio.play('tick', { when: 0.35 + i * 0.3, pan: i ? 0.35 : -0.35 }); audio.queueVo(`${b.id}-${i + 1}`)
+        })
       }
       if (!b.visible && arrived.has(b.id)) { arrived.delete(b.id); b.el.querySelectorAll('.caption').forEach((_, i) => audio.dropVo(`${b.id}-${i + 1}`)) }
     }

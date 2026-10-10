@@ -10,8 +10,9 @@ import * as THREE from 'three'
 const MAX_BOXES = 6
 
 const fragment = /* glsl */ `
-uniform sampler2D tScene, tBlue, tTrail;
+uniform sampler2D tScene, tBlue, tTrail, tMap;
 uniform float uTrail;                // 1 = composite the ink trail on this panel's ground
+uniform float uMap, uFigure;         // map sheet on the ground (look/mapsheet.js); 0 = hide the 3D figure
 uniform vec2 uRes;
 uniform float uDpr, uTime, uBoilFps, uScrollY, uGrain;
 uniform vec3 uInk, uPaper, uSky;
@@ -23,6 +24,7 @@ uniform vec4 uBoxes[${MAX_BOXES}];
 uniform int uBoxCount;
 uniform vec2 uBoxStroke;
 uniform vec4 uBadge;                 // x, y (device px from top), radius, visible 0/1
+uniform float uBadgeFill;            // 0..1: ink level rising inside the badge (hold progress)
 uniform float uEnv, uHorizon, uFogAmp, uFogScale, uFogPeak; // environment: on, horizon (0 top .. 1 bottom of panel), fog edge
 uniform vec3 uShadow;                // cast shadow centre x, y (device px from top), half width px
 varying vec2 vUv;
@@ -98,12 +100,24 @@ void main() {
       } else {
         env = uSky;                                            // plain ground (paper, ink or a colour field)
       }
+      if (uMap > 0.5) {
+        // map sheet: water lines (2 px every 4 px) over the sea, then the ink lines with a boiling woodcut edge
+        vec4 m = texture2D(tMap, vUv);
+        // horizontal water lines every 4 px, hard-stepped (axis-aligned lines AA'd on a 4 px period read grey):
+        // half width grows with distance from the shore (G) until neighbouring lines merge into solid ink
+        float far = smoothstep(0.08, 0.5, m.g);
+        float hw = mix(0.75, 2.6, far) + 0.35 * (noise(vec2(p.x / (40.0 * uDpr), floor(p.y / (4.0 * uDpr)) + state)) - 0.5);
+        float water = step(abs(mod(p.y / uDpr, 4.0) - 2.0), hw);
+        env = mix(env, uInk, step(0.1, m.g) * water);
+        float ln = m.r + (noise(p / (5.0 * uDpr) + state * 1.7) - 0.5) * 0.3;
+        env = mix(env, uInk, aastep(0.5, ln));
+      }
       if (uTrail > 0.5) {
         // ink trail: crisp woodcut edge with a little boil on the threshold
         float tr = texture2D(tTrail, vUv).r + (noise(p / (6.0 * uDpr) + state * 1.7) - 0.5) * 0.25;
         env = mix(env, uInk, aastep(0.5, tr));
       }
-      col = mix(env, fig.rgb, fig.a);
+      col = mix(env, fig.rgb, fig.a * uFigure);
     }
     ink = stroke(dp, p.x + p.y, uPanelStroke, state, 0.0);
   }
@@ -119,7 +133,13 @@ void main() {
   if (uMode == 1 && uBadge.w > 0.5) {
     vec2 c = vec2(uBadge.x, uRes.y - uBadge.y);
     float dc = length(p - c) - uBadge.z;
-    if (dc < 0.0) { col = uPaper; ink = 0.0; covered = 1.0; }
+    if (dc < 0.0) {
+      col = uPaper; ink = 0.0; covered = 1.0;
+      if (uBadgeFill > 0.0) {                                  // the ink surface wobbles a little as it rises
+        float level = c.y - uBadge.z + 2.0 * uBadge.z * uBadgeFill + (noise(vec2(p.x / (9.0 * uDpr), state * 0.7)) - 0.5) * 4.0 * uDpr * (1.0 - uBadgeFill);
+        col = mix(col, uInk, 1.0 - aastep(level, p.y));
+      }
+    }
     float sc = stroke(dc, atan(p.y - c.y, p.x - c.x) * uBadge.z, uBoxStroke, state, 77.0);
     ink = max(ink, sc); covered = max(covered, sc);
   }
@@ -150,7 +170,7 @@ export function createPanel(renderer) {
     uniforms: {
       tScene: { value: null }, tBlue: { value: blue }, uRes: { value: size }, uDpr: { value: 1 },
       uTime: { value: 0 }, uBoilFps: { value: 8 }, uScrollY: { value: 0 }, uGrain: { value: 0.09 },
-      uInk: { value: new THREE.Color() }, uPaper: { value: new THREE.Color() }, uSky: { value: new THREE.Color() }, uMode: { value: 0 }, uFit: { value: 0 }, tTrail: { value: null }, uTrail: { value: 0 },
+      uInk: { value: new THREE.Color() }, uPaper: { value: new THREE.Color() }, uSky: { value: new THREE.Color() }, uMode: { value: 0 }, uFit: { value: 0 }, tTrail: { value: null }, uTrail: { value: 0 }, tMap: { value: null }, uMap: { value: 0 }, uFigure: { value: 1 }, uBadgeFill: { value: 0 },
       uPanel: { value: new THREE.Vector4() }, uPanelStroke: { value: new THREE.Vector2() },
       uBoxes: { value: Array.from({ length: MAX_BOXES }, () => new THREE.Vector4()) }, uBoxCount: { value: 0 },
       uBoxStroke: { value: new THREE.Vector2() }, uBadge: { value: new THREE.Vector4() },
@@ -208,6 +228,7 @@ export function createPanel(renderer) {
     if (fit) { camera.aspect = aspect; camera.updateProjectionMatrix() }
     u.uFit.value = fit ? 1 : 0
     u.uTrail.value = p.trail ? 1 : 0; u.tTrail.value = p.trail ?? null
+    u.uMap.value = p.map ? 1 : 0; u.tMap.value = p.map ?? null; u.uFigure.value = p.figure === false ? 0 : 1
     u.tScene.value = target.texture; u.uMode.value = 0
     toPx(panel, dpr, u.uPanel.value); setBoxes(boxes, dpr)
     u.uEnv.value = p.env ? 1 : 0; u.uHorizon.value = p.horizon; u.uFogAmp.value = p.fogAmp; u.uFogScale.value = p.fogScale; u.uFogPeak.value = p.fogPeak
@@ -225,6 +246,7 @@ export function createPanel(renderer) {
     const dpr = common(p, t, scrollY)
     setBoxes(boxes, dpr)
     u.uBadge.value.set(badge.x * dpr, badge.y * dpr, badge.r * dpr, badge.visible ? 1 : 0)
+    u.uBadgeFill.value = badge.fill ?? 0
     u.uMode.value = 1; draw()
   }
   // paper grain over the finished frame

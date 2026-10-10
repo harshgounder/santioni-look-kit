@@ -7,6 +7,8 @@ import { createAgeGate } from '../access/agegate.js'
 import { createInkTrail } from '../look/inktrail.js'
 import { createAudio } from '../audio/audio.js'
 import { createStorySound } from '../audio/storysound.js'
+import { createMapSheet } from '../look/mapsheet.js'
+import { createHold } from '../interaction/hold.js'
 import { flags } from '../flags.js'
 import script from './story-script.json'   // captions = voice-over lines (tools/sound/build_vo.py reads the same file)
 
@@ -37,6 +39,12 @@ const beats = [
     look: (p) => ({ ...p, env: false, sky: '#ab1d18', mid: '#b09c76', trail: true }),
     sound: { motif: 1, 'drone-low': 0.5, draw: 1 }, arrive: 'tear',
     cam: (k) => [0.15, 1.45, 1.6 - 0.2 * k, 1.38] },
+  // the hold beat (slice 2 #5): a 4-screen beat (MOTION.md: hold interactions get the most room). holding draws
+  // the map's roads (3 s fill, 1 s drain, from the reference); the second caption appears when the map is done
+  { id: 'map', screens: 4, caption: script.beats.map, after: script.after?.map ?? [], hold: true,
+    look: (p) => ({ ...p, env: false, sky: p.paper, figure: false }),
+    cam: (k) => [0, 1.0, 3.9, 0.9],
+    sound: { 'drone-low': 0.3, motif: 0.35 } }
 ]
 
 export async function create(ctx) {
@@ -49,7 +57,7 @@ export async function create(ctx) {
     <section class="beat" data-beat="${b.id}" aria-label="${b.id}">
       <div class="panel" aria-hidden="true"></div>
       ${(b.insets ?? []).map((n) => `<div class="${n.cls}" aria-hidden="true"></div>`).join('')}
-      ${b.caption.map((c, i) => `<p class="caption ${i ? 'br' : 'tl'}">${c}</p>`).join('')}
+      ${b.caption.map((c, i) => `<p class="caption ${i ? 'br' : 'tl'}${(b.after ?? []).includes(i + 1) ? ' after' : ''}">${c}</p>`).join('')}
     </section>`).join('') + `
     <nav class="pill"><span>story</span><span>maps</span></nav>
     <div class="badge" aria-hidden="true"><span></span></div>`
@@ -64,6 +72,13 @@ export async function create(ctx) {
     gate.passed.then(() => { for (const b of beats) b.el.inert = false; document.documentElement.style.overflowY = 'auto' })
   }
   const trail = createInkTrail(ctx.renderer)
+  const mapBeat = beats.find((b) => b.hold)
+  const mapSheet = createMapSheet({ seed: 7 })
+  const hold = createHold({ area: () => mapBeat.el.querySelector('.panel'), label: 'Hold to draw the map', done: 'The map is finished',
+    onComplete: () => {
+      mapBeat.el.querySelectorAll('.caption.after').forEach((c) => c.classList.add('shown'))
+      audio.play('stamp'); audio.queueVo(`${mapBeat.id}-2`)
+    } })
   // sound: the toggle goes first in tab order; nothing plays before a gesture (the gate's yes, or any click)
   const audio = createAudio()
   const sound = createStorySound(audio, { world, gate })
@@ -97,6 +112,8 @@ export async function create(ctx) {
       const s = story.update()
       const now = performance.now(), dt = Math.min(0.1, (now - lastNow) / 1000); lastNow = now
       sound.update(s, dt)
+      const holdP = hold.update(dt, !gate?.open && mapBeat.active && mapBeat.offset === 0)
+      if (mapBeat.visible) audio.loop('pen-scratch', hold.holding ? 0.8 : 0, { tc: 0.05 })   // red beat's drawing owns it otherwise
       const trailTex = trail.update(!gate?.open)
       panel.clear(params)
       if (gate?.open) {
@@ -122,10 +139,11 @@ export async function create(ctx) {
         cam.updateMatrixWorld()
         const p = b.look(params, b.progress)
         if (p.trail) p.trail = trailTex
+        if (b.hold) p.map = mapSheet.update(b.el.querySelector('.panel').getBoundingClientRect(), holdP)
         constantSpacing(cam, 0.9)
         const [fx, fy] = toCss(v.set(0, 0.02, 0).project(cam)), [sx] = toCss(w.set(0.45, 0.02, 0).project(cam))
         const shadow = p.env === false ? null : { x: fx + (sx - fx) * 0.35, y: fy, w: Math.abs(sx - fx) }
-        panel.renderPanel(b.id, world.scene, cam, p, t, { panel: b.el.querySelector('.panel'), boxes: [...b.el.querySelectorAll('.caption')], shadow }, s.y)
+        panel.renderPanel(b.id, world.scene, cam, p, t, { panel: b.el.querySelector('.panel'), boxes: [...b.el.querySelectorAll('.caption:not(.after), .caption.shown')], shadow }, s.y)
         ;(b.insets ?? []).forEach((n, i) => {
           const el = b.el.querySelectorAll('.inset')[i]
           const k = Math.min(1, Math.max(0, (b.progress - n.at) / 0.12))     // rises over 12% of the beat
@@ -141,8 +159,10 @@ export async function create(ctx) {
       }
       badge.visible = params.badge
       $('.badge').style.transform = `translate(${badge.x}px, ${badge.y}px)`
-      $('.badge span').textContent = params.badge ? params.badgeLabel : ''
-      panel.renderOverlay(params, t, { boxes: [$('.pill'), audio.button], badge }, s.y)   // the sound toggle gets the same rough ink box
+      const onHold = mapBeat.active && mapBeat.offset === 0 && !hold.complete
+      badge.fill = onHold ? holdP : 0
+      $('.badge span').textContent = params.badge ? (onHold ? 'hold' : params.badgeLabel) : ''
+      panel.renderOverlay(params, t, { boxes: [$('.pill'), audio.button, ...(hold.button.hidden ? [] : [hold.button])], badge }, s.y)   // the sound toggle gets the same rough ink box
       panel.renderGrain(params, t, s.y)
     },
   }

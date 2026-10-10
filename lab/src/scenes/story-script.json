@@ -1,8 +1,24 @@
 {
   "title": "The mapmaker",
   "beats": {
-    "fog": ["A lone mapmaker walks out into the fog.", "Every line she draws is a road someone will take."],
-    "night": ["Then the fog closes."],
-    "red": ["She keeps walking, because the map is not finished."]
+    "fog": [
+      "A lone mapmaker walks out into the fog.",
+      "Every line she draws is a road someone will take."
+    ],
+    "night": [
+      "Then the fog closes."
+    ],
+    "red": [
+      "She keeps walking, because the map is not finished."
+    ],
+    "map": [
+      "She stops to draw the last roads.",
+      "Now the map is finished."
+    ]
+  },
+  "after": {
+    "map": [
+      2
+    ]
   }
 }

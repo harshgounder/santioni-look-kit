@@ -165,6 +165,14 @@ def tear(seed):
     x = 1.2 * crack + .9 * thud
     return np.stack([x, np.roll(x, 23)], 1)
 
+def stamp(seed):
+    # the map is finished: a rubber stamp hitting paper on a table, a low knock plus a short paper slap
+    n = int(.6 * SR); t = np.arange(n) / SR
+    knock = np.sin(2 * np.pi * 62 * t) * np.exp(-t * 18) + .5 * np.sin(2 * np.pi * 124 * t) * np.exp(-t * 30)
+    slap = band_noise(n, 400, 3500, seed, tilt=-2) * np.exp(-t * 45)
+    x = knock + .7 * slap
+    return np.stack([x, x], 1)
+
 def ui_click(seed):
     n = int(.12 * SR); t = np.arange(n) / SR
     x = np.sin(2 * np.pi * 620 * t) * np.exp(-t * 70) + .3 * band_noise(n, 1500, 5000, seed) * np.exp(-t * 200)
@@ -232,6 +240,7 @@ def catalog():
         'whoosh': (lambda: whoosh(41), 'sfx', False, -32, -6, False, 'oneshot'),
         'tear': (lambda: tear(51), 'sfx', False, -16, -1, False, 'stinger'),
         'ui-click': (lambda: ui_click(61), 'sfx', False, -34, -6, True, 'oneshot'),
+        'stamp': (lambda: stamp(71), 'sfx', False, -28, -6, True, 'oneshot'),
     }
     for i in range(6):
         items[f'tick-{i + 1}'] = (lambda i=i: tick(100 + i), 'sfx', False, -36 + (i % 3), -6, True, 'oneshot')
