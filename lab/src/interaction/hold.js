@@ -18,7 +18,7 @@ export function createHold({ area, fill = 3, drain = 1, label = 'Press and hold'
   const stopScroll = (e) => { if (holding) e.preventDefault() }
   addEventListener('wheel', stopScroll, { passive: false })
   addEventListener('touchmove', stopScroll, { passive: false })
-  const start = () => { if (!enabled || complete || holding) return; holding = true; lock(true) }
+  const start = () => { if (!enabled || complete || holding) return; holding = true; lock(true) }   // aria-disabled after completion: complete blocks it
   const end = () => { if (!holding) return; holding = false; lock(false) }
 
   const inArea = (e) => { const r = area().getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom }
@@ -27,16 +27,23 @@ export function createHold({ area, fill = 3, drain = 1, label = 'Press and hold'
   addEventListener('contextmenu', (e) => { if (enabled && inArea(e)) e.preventDefault() })   // touch long-press
   button.addEventListener('pointerdown', (e) => { e.preventDefault(); start() })
   button.addEventListener('keydown', (e) => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); start() } })
-  button.addEventListener('keyup', (e) => { if (e.key === ' ' || e.key === 'Enter') end() })
+  // release anywhere: Tab can move focus while Space is still down, so listen on window and on blur too
+  addEventListener('keyup', (e) => { if (e.key === ' ' || e.key === 'Enter') end() })
+  button.addEventListener('blur', end)
   button.addEventListener('click', (e) => e.preventDefault())
 
   // call every frame; on = whether the hold's beat is on screen
   function update(dt, on) {
-    if (on !== enabled) { enabled = on; if (!on) end(); button.hidden = !on }
+    if (on !== enabled) {
+      enabled = on; if (!on) end()
+      // leaving the beat while the button has focus: hand focus to the beat instead of dropping it to <body>
+      if (!on && document.activeElement === button) { const beat = area().closest('.beat'); beat.tabIndex = -1; beat.focus({ preventScroll: true }) }
+      button.hidden = !on
+    }
     if (!complete) progress = holding ? Math.min(1, progress + dt / fill) : Math.max(0, progress - dt / drain)
     if (!complete && progress >= 1) {
       complete = true; end()
-      button.textContent = done; button.disabled = true
+      button.textContent = done; button.setAttribute('aria-disabled', 'true')   // stays focusable (disabled would drop focus)
       live.textContent = done
       onComplete?.()
     }

@@ -56,4 +56,12 @@
   color: #111; font: 800 12px/1 'Rounded', system-ui, sans-serif; letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
 .hold-btn:focus-visible { outline: 3px solid #ab1d18; outline-offset: 3px; }
 .hold-btn[hidden] { display: none; }
-.comic .badge span { mix-blend-mode: difference; color: #fff; }
+
+/* display titles (look/titlesheet.js paints the letters in GL; the HTML text is transparent but real) */
+@font-face { font-family: 'Display'; src: url('/fonts/Gloock-Regular.latin.woff2') format('woff2'); font-weight: 400; font-display: block; }
+.comic .title { position: absolute; left: 0; right: 0; top: 108px; margin: 0; text-align: center; color: transparent; font-family: 'Display', serif;
+  font-weight: 400; text-transform: uppercase; line-height: 0.92; letter-spacing: -0.01em; }
+.comic .title span { display: block; width: max-content; margin: 0 auto; }
+.comic .title .t-small { font-size: clamp(24px, 4.2vw, 60px); }
+.comic .title .t-big { font-size: clamp(56px, 12.5vw, 190px); }
+.comic .title ::selection { background: #ab1d18; color: transparent; }

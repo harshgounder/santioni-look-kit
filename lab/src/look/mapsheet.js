@@ -63,7 +63,9 @@ export function createMapSheet({ seed = 7, scale = 0.5 } = {}) {
   // panel: DOM rect (CSS px); progress 0..1
   function update(panel, progress) {
     const w = Math.round(innerWidth * scale), h = Math.round(innerHeight * scale)
-    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h }
+    // a CanvasTexture keeps its first GPU storage size in three r186 (sub-image updates after a resize overflow:
+    // GL_INVALID_VALUE, the map froze); a new size needs dispose() so three reallocates on the next upload
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; texture.dispose(); key = '' }
     if (!shape) shape = build()
     const p = Math.round(progress * 400) / 400
     const k = `${w}x${h}:${Math.round(panel.x)},${Math.round(panel.y)},${Math.round(panel.width)},${Math.round(panel.height)}:${p}`

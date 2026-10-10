@@ -9,6 +9,7 @@ import { createAudio } from '../audio/audio.js'
 import { createStorySound } from '../audio/storysound.js'
 import { createMapSheet } from '../look/mapsheet.js'
 import { createHold } from '../interaction/hold.js'
+import { createTitleSheet } from '../look/titlesheet.js'
 import { flags } from '../flags.js'
 import script from './story-script.json'   // captions = voice-over lines (tools/sound/build_vo.py reads the same file)
 
@@ -20,6 +21,12 @@ export const params = Object.assign(hatchScene.params, panelParams, { model: 'ma
 export const ranges = { ...hatchScene.ranges, ...panelRanges }
 
 const beats = [
+  // title plate (slice 2 titles): ink sky, a fog bank rising from the bottom, the title in the display face
+  // (Gloock, OFL; closest free match to the reference by measurement, see logs/LOG.md 2026-10-11)
+  { id: 'title', screens: 1.25, caption: [], title: script.title,
+    look: (p, k) => ({ ...p, horizon: 0.98 - 0.06 * k, fogPeak: 0, fogAmp: 0.3, billow: 1, sky: p.ink, figure: false }),
+    cam: (k) => [0, 1.0, 3.9, 0.9],
+    sound: { 'drone-low': 0.3, wind: 0.5, 'fog-air': 0.2 } },
   { id: 'fog', screens: 2.5, caption: script.beats.fog,
     look: (p, k) => ({ ...p, horizon: 0.78, fogPeak: 0.5, sky: p.ink }),
     // sound (audio/storysound.js): loop gains, scaled by the beat's share of the screen; steps = footsteps
@@ -53,8 +60,11 @@ export async function create(ctx) {
   const story = createStory(beats)
 
   const root = Object.assign(document.createElement('div'), { className: 'comic' })
-  root.innerHTML = `<h1 class="sr-only">${script.title}</h1>` + beats.map((b) => `
+  // the visible title is the page's h1 (its letters are painted by GL, see look/titlesheet.js)
+  const [small, ...big] = script.title.split(' ')
+  root.innerHTML = beats.map((b) => `
     <section class="beat" data-beat="${b.id}" aria-label="${b.id}">
+      ${b.title ? `<h1 class="title"><span class="t-small">${small}</span> <span class="t-big">${big.join(' ')}</span></h1>` : ''}
       <div class="panel" aria-hidden="true"></div>
       ${(b.insets ?? []).map((n) => `<div class="${n.cls}" aria-hidden="true"></div>`).join('')}
       ${b.caption.map((c, i) => `<p class="caption ${i ? 'br' : 'tl'}${(b.after ?? []).includes(i + 1) ? ' after' : ''}">${c}</p>`).join('')}
@@ -69,11 +79,16 @@ export async function create(ctx) {
   if (gate) {
     for (const b of beats) b.el.inert = true
     document.documentElement.style.overflowY = 'hidden'
-    gate.passed.then(() => { for (const b of beats) b.el.inert = false; document.documentElement.style.overflowY = 'auto' })
+    gate.passed.then(() => {
+      for (const b of beats) b.el.inert = false; document.documentElement.style.overflowY = 'auto'
+      // the focused Yes/Enter button just disappeared: give focus to the story's heading, not <body>
+      const h1 = root.querySelector('h1'); if (h1) { h1.tabIndex = -1; h1.focus({ preventScroll: true }) }
+    })
   }
   const trail = createInkTrail(ctx.renderer)
   const mapBeat = beats.find((b) => b.hold)
   const mapSheet = createMapSheet({ seed: 7 })
+  const titleSheet = createTitleSheet()
   const hold = createHold({ area: () => mapBeat.el.querySelector('.panel'), label: 'Hold to draw the map', done: 'The map is finished',
     onComplete: () => {
       mapBeat.el.querySelectorAll('.caption.after').forEach((c) => c.classList.add('shown'))
@@ -140,9 +155,14 @@ export async function create(ctx) {
         const p = b.look(params, b.progress)
         if (p.trail) p.trail = trailTex
         if (b.hold) p.map = mapSheet.update(b.el.querySelector('.panel').getBoundingClientRect(), holdP)
+        if (b.title) {
+          const h1 = b.el.querySelector('.title')
+          h1.style.transform = still.matches ? '' : `translateY(${(-b.progress * 40).toFixed(1)}px)`   // slow drift up with the scroll
+          p.title = titleSheet.update([...h1.children])
+        }
         constantSpacing(cam, 0.9)
         const [fx, fy] = toCss(v.set(0, 0.02, 0).project(cam)), [sx] = toCss(w.set(0.45, 0.02, 0).project(cam))
-        const shadow = p.env === false ? null : { x: fx + (sx - fx) * 0.35, y: fy, w: Math.abs(sx - fx) }
+        const shadow = p.env === false || p.figure === false ? null : { x: fx + (sx - fx) * 0.35, y: fy, w: Math.abs(sx - fx) }   // no figure, no cast shadow
         panel.renderPanel(b.id, world.scene, cam, p, t, { panel: b.el.querySelector('.panel'), boxes: [...b.el.querySelectorAll('.caption:not(.after), .caption.shown')], shadow }, s.y)
         ;(b.insets ?? []).forEach((n, i) => {
           const el = b.el.querySelectorAll('.inset')[i]
@@ -162,6 +182,7 @@ export async function create(ctx) {
       const onHold = mapBeat.active && mapBeat.offset === 0 && !hold.complete
       badge.fill = onHold ? holdP : 0
       $('.badge span').textContent = params.badge ? (onHold ? 'hold' : params.badgeLabel) : ''
+      $('.badge span').style.color = badge.fill > 0.5 ? params.paper : params.ink        // ink rising behind the label
       panel.renderOverlay(params, t, { boxes: [$('.pill'), audio.button, ...(hold.button.hidden ? [] : [hold.button])], badge }, s.y)   // the sound toggle gets the same rough ink box
       panel.renderGrain(params, t, s.y)
     },

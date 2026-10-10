@@ -25,7 +25,7 @@ every beat picks ONE regime:
 | b. accent | black + paper + one saturated accent on ONE named object | accent 3-6% of frame | the reveal: saturation arrives, not area |
 | c. colour ground | one hue fills the field behind the ink figure, plus at most one accent | ground 50-90%, accent 3-6% | the beat after the reveal, product pages |
 
-black share by beat: calm 25-33%, dramatic 44-52%, title / night plate 88-100%.
+black share by beat: calm 25-33%, dramatic 44-52%, night plate 88-100%. title plate: about 67% of the frame on the live site (research/m1/MOTION.md; the 88-100 figure came from full-ink title crops, not frames), measure it inside the panel when the page has paper margins (ours: 66.5% in-panel).
 
 ### 2.1 the colour arc across a story (measured on the live site, research/m1/MOTION.md 4)
 

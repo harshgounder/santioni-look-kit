@@ -13,6 +13,8 @@ const fragment = /* glsl */ `
 uniform sampler2D tScene, tBlue, tTrail, tMap;
 uniform float uTrail;                // 1 = composite the ink trail on this panel's ground
 uniform float uMap, uFigure;         // map sheet on the ground (look/mapsheet.js); 0 = hide the 3D figure
+uniform sampler2D tTitle;
+uniform float uTitle;                // display titles drawn in GL (look/titlesheet.js), paper on the panel's ground
 uniform vec2 uRes;
 uniform float uDpr, uTime, uBoilFps, uScrollY, uGrain;
 uniform vec3 uInk, uPaper, uSky;
@@ -26,6 +28,7 @@ uniform vec2 uBoxStroke;
 uniform vec4 uBadge;                 // x, y (device px from top), radius, visible 0/1
 uniform float uBadgeFill;            // 0..1: ink level rising inside the badge (hold progress)
 uniform float uEnv, uHorizon, uFogAmp, uFogScale, uFogPeak; // environment: on, horizon (0 top .. 1 bottom of panel), fog edge
+uniform float uBillow;               // 0 = soft fog edge, 1 = cumulus: rounded tops, pinched valleys (billow noise)
 uniform vec3 uShadow;                // cast shadow centre x, y (device px from top), half width px
 varying vec2 vUv;
 
@@ -36,6 +39,21 @@ float noise(vec2 p) {
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
 }
 float fbm(vec2 p) { return 0.5 * noise(p) + 0.25 * noise(p * 2.03 + 7.0) + 0.125 * noise(p * 4.01 + 13.0); }
+// cumulus edge: the silhouette of round puffs. each cell of width w holds one circle (random centre, radius,
+// lift); the edge is the highest circle top over the neighbouring cells, so tops are round and the valleys
+// between puffs pinch, like a cut cloud. two sizes stacked. returns height in units of w.
+float puffRow(float x, float w, float seed, float state) {
+  float c = floor(x / w), h = 0.0;
+  for (int i = -1; i <= 1; i++) {
+    float k = c + float(i);
+    float cx = (k + 0.2 + 0.6 * hash(vec2(k, seed))) * w;
+    float r = w * (0.55 + 0.45 * hash(vec2(k + 17.0, seed)));
+    float lift = w * 0.4 * hash(vec2(k + 31.0, seed)) + w * 0.03 * (hash(vec2(k, seed + state)) - 0.5);
+    float dx = x - cx;
+    h = max(h, lift + sqrt(max(0.0, r * r - dx * dx)));
+  }
+  return h / w;
+}
 float aastep(float t, float v) { float w = length(vec2(dFdx(v), dFdy(v))) * 0.70710678; return smoothstep(t - w, t + w, v); }
 float sdBox(vec2 p, vec2 b) { vec2 d = abs(p) - b; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }
 
@@ -78,8 +96,24 @@ void main() {
         // the fog rises in a mass behind the figure so the figure always reads against white (silhouette rule)
         float fx = (uShadow.x - (pr.x - pr.z)) / uDpr, fw = 2.6 * uShadow.z / uDpr;
         float peak = uFogPeak * exp(-pow((x - fx) / max(fw, 1.0), 2.0));
-        float edge = uHorizon - uFogAmp * (0.35 + fbm(vec2(x / uFogScale, state * 0.37))) - peak;
+        float soft = 0.35 + fbm(vec2(x / uFogScale, state * 0.37));
+        // puff heights are in CSS px like x (dividing by the panel height in CSS px keeps the circles round)
+        float w1 = uFogScale * 0.95, w2 = uFogScale * 0.42;
+        float xc = x + 5.0 * (noise(vec2(x / 14.0, state * 0.9)) - 0.5);        // a hand-cut wobble on the outline
+        float hpx = max(puffRow(xc, w1, 3.0, state) * w1, puffRow(xc + 37.0, w2, 9.0, state) * w2 + 0.3 * w1);
+        float puffs = hpx / (h / uDpr);
+        float edge = uHorizon - mix(uFogAmp * soft, uFogAmp * 0.25 + puffs, uBillow) - peak;
         float sky = 1.0 - aastep(edge, yRel);                  // 1 above the fog edge
+        if (uBillow > 0.5) {
+          // a few loose puffs drifting above the bank (cell hash picks ~1 in 4 cells), bobbing with the boil
+          float cw = uFogScale * 1.1, cell = floor(x / cw);
+          if (hash(vec2(cell, 41.0)) > 0.72) {
+            float yPx = yRel * h / uDpr, top = (uHorizon - uFogAmp * 0.25) * h / uDpr - 0.55 * w1 * 2.2;
+            vec2 c = vec2((cell + 0.3 + 0.4 * hash(vec2(cell, 43.0))) * cw, top - 40.0 - 60.0 * hash(vec2(cell, 47.0)) + 2.0 * (hash(vec2(cell, state)) - 0.5));
+            float r = 9.0 + 14.0 * hash(vec2(cell, 53.0));
+            sky *= aastep(r, length(vec2(xc, yPx) - c));
+          }
+        }
         env = mix(uPaper, uSky, sky);
         float gy = (yRel - uHorizon) * h / uDpr;               // CSS px below the horizon
         if (gy > 0.0) {
@@ -118,6 +152,7 @@ void main() {
         env = mix(env, uInk, aastep(0.5, tr));
       }
       col = mix(env, fig.rgb, fig.a * uFigure);
+      if (uTitle > 0.5) col = mix(col, uPaper, aastep(0.5, texture2D(tTitle, vUv).r));
     }
     ink = stroke(dp, p.x + p.y, uPanelStroke, state, 0.0);
   }
@@ -170,7 +205,7 @@ export function createPanel(renderer) {
     uniforms: {
       tScene: { value: null }, tBlue: { value: blue }, uRes: { value: size }, uDpr: { value: 1 },
       uTime: { value: 0 }, uBoilFps: { value: 8 }, uScrollY: { value: 0 }, uGrain: { value: 0.09 },
-      uInk: { value: new THREE.Color() }, uPaper: { value: new THREE.Color() }, uSky: { value: new THREE.Color() }, uMode: { value: 0 }, uFit: { value: 0 }, tTrail: { value: null }, uTrail: { value: 0 }, tMap: { value: null }, uMap: { value: 0 }, uFigure: { value: 1 }, uBadgeFill: { value: 0 },
+      uInk: { value: new THREE.Color() }, uPaper: { value: new THREE.Color() }, uSky: { value: new THREE.Color() }, uMode: { value: 0 }, uFit: { value: 0 }, tTrail: { value: null }, uTrail: { value: 0 }, tMap: { value: null }, uMap: { value: 0 }, tTitle: { value: null }, uTitle: { value: 0 }, uBillow: { value: 0 }, uFigure: { value: 1 }, uBadgeFill: { value: 0 },
       uPanel: { value: new THREE.Vector4() }, uPanelStroke: { value: new THREE.Vector2() },
       uBoxes: { value: Array.from({ length: MAX_BOXES }, () => new THREE.Vector4()) }, uBoxCount: { value: 0 },
       uBoxStroke: { value: new THREE.Vector2() }, uBadge: { value: new THREE.Vector4() },
@@ -188,12 +223,14 @@ export function createPanel(renderer) {
   const postCam = new THREE.Camera()
 
   const toPx = (el, dpr, v) => { const r = el.getBoundingClientRect(); return v.set(r.left * dpr, r.top * dpr, r.width * dpr, r.height * dpr) }
-  const targets = new Map()                              // one render target per panel key
-  const targetFor = (key) => {
-    let t = targets.get(key)
-    if (!t) { t = new THREE.WebGLRenderTarget(size.x, size.y, { samples: 4, type: THREE.HalfFloatType }); targets.set(key, t) }
-    if (t.width !== size.x || t.height !== size.y) t.setSize(size.x, size.y)
-    return t
+  // ONE shared scene target: every panel renders its scene and is composited at once in renderPanel, so the
+  // target is free again before the next panel. (v2 kept one full-screen 4x MSAA half-float target per panel
+  // key and never freed them: 7 keys in the story, about 2 GB at a 3024x1964 drawing buffer; review 2026-10-11)
+  let shared = null
+  const targetFor = () => {
+    if (!shared) shared = new THREE.WebGLRenderTarget(size.x, size.y, { samples: 4, type: THREE.HalfFloatType })
+    if (shared.width !== size.x || shared.height !== size.y) shared.setSize(size.x, size.y)
+    return shared
   }
   const u = material.uniforms
   // several passes build one frame, so nothing may clear the canvas between them (three.js clears by default)
@@ -229,6 +266,7 @@ export function createPanel(renderer) {
     u.uFit.value = fit ? 1 : 0
     u.uTrail.value = p.trail ? 1 : 0; u.tTrail.value = p.trail ?? null
     u.uMap.value = p.map ? 1 : 0; u.tMap.value = p.map ?? null; u.uFigure.value = p.figure === false ? 0 : 1
+    u.uTitle.value = p.title ? 1 : 0; u.tTitle.value = p.title ?? null; u.uBillow.value = p.billow ?? 0
     u.tScene.value = target.texture; u.uMode.value = 0
     toPx(panel, dpr, u.uPanel.value); setBoxes(boxes, dpr)
     u.uEnv.value = p.env ? 1 : 0; u.uHorizon.value = p.horizon; u.uFogAmp.value = p.fogAmp; u.uFogScale.value = p.fogScale; u.uFogPeak.value = p.fogPeak
