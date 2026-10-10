@@ -15,6 +15,10 @@ uniform float uOutline;   // px; 0 = fill pass
 uniform vec2 uResolution; // drawing buffer px
 varying vec3 vNormalW;
 varying vec3 vPosO;
+#ifdef USE_AO
+attribute float _ao;      // baked in Blender (art/character/dress.py), 0 open .. 1 occluded
+varying float vAo;
+#endif
 
 void main() {
   #include <beginnormal_vertex>
@@ -23,6 +27,9 @@ void main() {
   #include <begin_vertex>
   #include <skinning_vertex>
   vPosO = mat3(modelMatrix) * transformed; // object-attached, but in world units (models ship in cm or m)
+  #ifdef USE_AO
+    vAo = _ao;
+  #endif
   vNormalW = normalize(mat3(modelMatrix) * objectNormal);
   vec4 clip = projectionMatrix * modelViewMatrix * vec4(transformed, 1.0);
   #ifdef OUTLINE
@@ -36,6 +43,10 @@ void main() {
 
 const fragment = /* glsl */ `
 uniform vec3 uInk, uMid, uPaper, uLightDir, uLineAxis, uLineAlong;
+uniform float uAo;
+#ifdef USE_AO
+varying float vAo;
+#endif
 uniform float uTime, uBoilFps, uBoilStates, uLineTile, uWobble, uTooth, uShadow, uHigh, uBounce, uMidWidth, uStipple, uDash;
 varying vec3 vNormalW;
 varying vec3 vPosO;
@@ -59,6 +70,9 @@ void main() {
   if (!gl_FrontFacing) { gl_FragColor = vec4(uInk, 1.0); return; }
 
   float light = dot(normalize(vNormalW), uLightDir);          // -1..1
+  #ifdef USE_AO
+    light -= vAo * uAo;                                        // baked occlusion pushes toward shadow
+  #endif
   float state = mod(floor(uTime * uBoilFps), uBoilStates);     // boil state
   float a = dot(vPosO, uLineAlong) * uLineTile;                // along the lines
   float s = dot(vPosO, uLineAxis) * uLineTile;                 // across the lines (1 = one period)
@@ -90,14 +104,14 @@ export const hatchParams = {
   boilFps: 8, boilStates: 4,
   outline: 4.4,
   lightAz: -1.3, lightEl: 0.4,
-  ink: '#151515', mid: '#b09c76', paper: '#ffffff',
+  ink: '#151515', mid: '#b09c76', skin: '#ffffff', paper: '#ffffff', ao: 0.6,
 }
 
 export const hatchRanges = {
   lineTile: { min: 10, max: 300 }, lineAngle: { min: -3.14, max: 3.14 }, lineTilt: { min: -2, max: 2 },
   wobble: { min: 0, max: 1.5 }, tooth: { min: 0, max: 1 }, shadow: { min: -1, max: 1 }, high: { min: -1, max: 1 },
   bounce: { min: -1, max: 0 }, midWidth: { min: 0, max: 1 }, stipple: { min: 0, max: 1 }, dash: { min: 0, max: 3 },
-  boilFps: { min: 0, max: 24, step: 1 }, boilStates: { min: 1, max: 8, step: 1 }, outline: { min: 0, max: 12 },
+  boilFps: { min: 0, max: 24, step: 1 }, ao: { min: 0, max: 2 }, boilStates: { min: 1, max: 8, step: 1 }, outline: { min: 0, max: 12 },
   lightAz: { min: -3.14, max: 3.14 }, lightEl: { min: -1.5, max: 1.5 },
 }
 
@@ -106,12 +120,20 @@ export function createHatch() {
     uTime: { value: 0 }, uResolution: { value: new THREE.Vector2(1, 1) }, uOutline: { value: 0 },
     uInk: { value: new THREE.Color() }, uMid: { value: new THREE.Color() }, uPaper: { value: new THREE.Color() },
     uLightDir: { value: new THREE.Vector3() }, uLineAxis: { value: new THREE.Vector3() }, uLineAlong: { value: new THREE.Vector3() },
-    uBoilFps: { value: 8 }, uBoilStates: { value: 4 }, uLineTile: { value: 90 }, uWobble: { value: 0 }, uTooth: { value: 0 },
+    uAo: { value: 0.6 }, uBoilFps: { value: 8 }, uBoilStates: { value: 4 }, uLineTile: { value: 90 }, uWobble: { value: 0 }, uTooth: { value: 0 },
     uShadow: { value: 0 }, uHigh: { value: 0 }, uBounce: { value: 0 }, uMidWidth: { value: 0 }, uStipple: { value: 0 }, uDash: { value: 0 },
   }
   const fill = new THREE.ShaderMaterial({ uniforms, vertexShader: vertex, fragmentShader: fragment, side: THREE.DoubleSide })
   const outline = new THREE.ShaderMaterial({ uniforms, vertexShader: vertex, fragmentShader: fragment, side: THREE.BackSide, defines: { OUTLINE: '' } })
   outline.uniforms = { ...uniforms, uOutline: { value: 0 } } // own width, shared everything else
+
+  // a fill material for one mesh: its own middle colour (param key) and the baked AO when the mesh has `_ao`
+  const variants = []
+  function fillFor({ midKey = 'mid', ao = false } = {}) {
+    const m = new THREE.ShaderMaterial({ uniforms: { ...uniforms, uMid: { value: new THREE.Color() } }, vertexShader: vertex,
+      fragmentShader: fragment, side: THREE.DoubleSide, defines: ao ? { USE_AO: '' } : {} })
+    variants.push([m, midKey]); return m
+  }
 
   // copy params into uniforms; call once per frame
   function update(p, t, resolution) {
@@ -125,7 +147,9 @@ export function createHatch() {
     for (const [k, name] of [['boilFps', 'uBoilFps'], ['boilStates', 'uBoilStates'], ['lineTile', 'uLineTile'], ['wobble', 'uWobble'], ['tooth', 'uTooth'],
       ['shadow', 'uShadow'], ['high', 'uHigh'], ['bounce', 'uBounce'], ['midWidth', 'uMidWidth'], ['stipple', 'uStipple'], ['dash', 'uDash']]) u[name].value = p[k]
     outline.uniforms.uOutline.value = p.outline
+    u.uAo.value = p.ao ?? 0
+    for (const [m, key] of variants) m.uniforms.uMid.value.set(p[key] ?? p.mid)
   }
 
-  return { fill, outline, update }
+  return { fill, fillFor, outline, update }
 }

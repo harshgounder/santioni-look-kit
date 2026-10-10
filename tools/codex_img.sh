@@ -1,10 +1,12 @@
 #!/bin/sh
 # generate one image with Codex's built-in image_gen (ChatGPT login, gpt-image-2) and save it next to the prompt
-# usage: tools/codex_img.sh PROMPT.txt   (writes PROMPT.png, PROMPT.run.jsonl, PROMPT.err.txt)
+# usage: tools/codex_img.sh PROMPT.txt [REF.png ...]   (writes PROMPT.png, PROMPT.run.jsonl, PROMPT.err.txt)
+# REF images are attached with -i as identity/style references (A1 lesson: without one the character drifts)
 # notes (tested 2026-10-10): the built-in tool takes no size or quality; orientation follows the prompt wording.
 # the image is copied from THIS run's own thread folder, so parallel runs can't grab each other's output.
-p="$1"; out="${p%.txt}"; dir=$(dirname "$p")
-codex exec --json --skip-git-repo-check --sandbox read-only -c model_reasoning_effort=low -C "$dir" \
+p="$1"; shift; out="${p%.txt}"; dir=$(dirname "$p")
+refs=""; for r in "$@"; do refs="$refs -i $(realpath "$r")"; done
+codex exec $refs --json --skip-git-repo-check --sandbox read-only -c model_reasoning_effort=low -C "$dir" \
 "Use the built-in image_gen tool exactly once (never the CLI fallback). Use this prompt verbatim, do not rewrite or add to it:
 
 $(cat "$p")

@@ -50,7 +50,8 @@ const browser = await puppeteer.launch({
 })
 
 let code = 1
-try {
+for (let attempt = 1; attempt <= 2 && code !== 0; attempt++) try {
+  if (attempt > 1) console.log('blank frame, retrying once')
   const page = await browser.newPage()
   const logs = []
   page.on('console', (m) => logs.push(`${m.type()}: ${m.text()}`))
@@ -96,10 +97,10 @@ try {
   console.log(JSON.stringify({ name, ...lab, webgpuAdapter: webgpu, ...stats, blank, bench }, null, 1))
   if (logs.length) console.log(logs.join('\n'))
   code = blank ? 1 : 0
+  await page.close()
 } catch (e) {
   console.error('shot failed:', e.message)
-} finally {
-  await browser.close()
-  await server.close()
 }
+await browser.close()
+await server.close()
 process.exit(code)

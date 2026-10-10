@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import {
-  Fn, uniform, float, vec2, vec4, positionLocal, normalLocal, normalWorld, modelWorldMatrix,
+  Fn, uniform, float, attribute, vec2, vec4, positionLocal, normalLocal, normalWorld, modelWorldMatrix,
   dot, fract, abs, floor, mod, mix, smoothstep, dFdx, dFdy, length, sin, clamp, max, select, frontFacing,
 } from 'three/tsl'
 
@@ -26,12 +26,12 @@ export function createHatch() {
     lightDir: uniform(new THREE.Vector3()), lineAxis: uniform(new THREE.Vector3()), lineAlong: uniform(new THREE.Vector3()),
     boilFps: uniform(8), boilStates: uniform(4), lineTile: uniform(90), wobble: uniform(0), tooth: uniform(0),
     shadow: uniform(0), high: uniform(0), bounce: uniform(0), midWidth: uniform(0), stipple: uniform(0), dash: uniform(0),
-    outlineLocal: uniform(0),
+    outlineLocal: uniform(0), ao: uniform(0.6),
   }
 
-  const color = Fn(() => {
+  const color = Fn(([mid, aoNode]) => {
     const posW = modelWorldMatrix.mul(vec4(positionLocal, 0)).xyz        // object-attached, world units
-    const light = dot(normalWorld, u.lightDir)
+    const light = dot(normalWorld, u.lightDir).sub(aoNode.mul(u.ao))   // baked occlusion pushes toward shadow
     const state = mod(floor(u.time.mul(u.boilFps)), u.boilStates)
     const a = dot(posW, u.lineAlong).mul(u.lineTile)
     const s = dot(posW, u.lineAxis).mul(u.lineTile).add(noise(vec2(a.mul(0.15), state.mul(13.7))).sub(0.5).mul(u.wobble))
@@ -43,11 +43,19 @@ export function createHatch() {
     const line = float(1).sub(aastep(tone.mul(u.midWidth), f)).mul(dash)
     const high = aastep(u.high, light.add(f.sub(0.5).mul(u.tooth).mul(0.25)))
     const ink = max(float(1).sub(lit).mul(float(1).sub(bounce)), line.mul(lit))
-    return select(frontFacing, mix(mix(u.mid, u.paper, high), u.ink, ink), u.ink)
+    return select(frontFacing, mix(mix(mid, u.paper, high), u.ink, ink), u.ink)
   })
 
   const fill = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide })
-  fill.colorNode = color()
+  fill.colorNode = color(u.mid, float(0))
+  const variants = []
+  // a fill material for one mesh: its own middle colour (param key) and the baked AO when the mesh has `_ao`
+  function fillFor({ midKey = 'mid', ao = false } = {}) {
+    const mid = uniform(new THREE.Color())
+    const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide })
+    m.colorNode = color(mid, ao ? attribute('_ao', 'float') : float(0))
+    variants.push([mid, midKey]); return m
+  }
   const outline = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide })
   outline.colorNode = u.ink
   outline.positionNode = positionLocal.add(normalLocal.mul(u.outlineLocal))
@@ -60,6 +68,8 @@ export function createHatch() {
     u.lightDir.value.set(Math.cos(p.lightEl) * Math.sin(p.lightAz), Math.sin(p.lightEl), Math.cos(p.lightEl) * Math.cos(p.lightAz))
     u.lineAxis.value.set(Math.cos(p.lineAngle), Math.sin(p.lineAngle), p.lineTilt).normalize()
     u.lineAlong.value.set(-Math.sin(p.lineAngle), Math.cos(p.lineAngle), 0).normalize()
+    u.ao.value = p.ao ?? 0
+    for (const [mid, key] of variants) mid.value.set(p[key] ?? p.mid)
     for (const k of ['boilFps', 'boilStates', 'lineTile', 'wobble', 'tooth', 'shadow', 'high', 'bounce', 'midWidth', 'stipple', 'dash']) u[k].value = p[k]
     if (ctx) {
       ctx.target.getWorldPosition(v); ctx.target.getWorldScale(s)
@@ -70,5 +80,5 @@ export function createHatch() {
     }
   }
 
-  return { fill, outline, update }
+  return { fill, fillFor, outline, update }
 }

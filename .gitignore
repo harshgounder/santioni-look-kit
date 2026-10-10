@@ -7,3 +7,4 @@ dist/
 .DS_Store
 research/m1/frames/
 research/m1/video/
+lab/public/chars/*.local*.glb
