@@ -10,7 +10,8 @@ import * as THREE from 'three'
 const MAX_BOXES = 6
 
 const fragment = /* glsl */ `
-uniform sampler2D tScene, tBlue;
+uniform sampler2D tScene, tBlue, tTrail;
+uniform float uTrail;                // 1 = composite the ink trail on this panel's ground
 uniform vec2 uRes;
 uniform float uDpr, uTime, uBoilFps, uScrollY, uGrain;
 uniform vec3 uInk, uPaper, uSky;
@@ -97,6 +98,11 @@ void main() {
       } else {
         env = uSky;                                            // plain ground (paper, ink or a colour field)
       }
+      if (uTrail > 0.5) {
+        // ink trail: crisp woodcut edge with a little boil on the threshold
+        float tr = texture2D(tTrail, vUv).r + (noise(p / (6.0 * uDpr) + state * 1.7) - 0.5) * 0.25;
+        env = mix(env, uInk, aastep(0.5, tr));
+      }
       col = mix(env, fig.rgb, fig.a);
     }
     ink = stroke(dp, p.x + p.y, uPanelStroke, state, 0.0);
@@ -144,7 +150,7 @@ export function createPanel(renderer) {
     uniforms: {
       tScene: { value: null }, tBlue: { value: blue }, uRes: { value: size }, uDpr: { value: 1 },
       uTime: { value: 0 }, uBoilFps: { value: 8 }, uScrollY: { value: 0 }, uGrain: { value: 0.09 },
-      uInk: { value: new THREE.Color() }, uPaper: { value: new THREE.Color() }, uSky: { value: new THREE.Color() }, uMode: { value: 0 }, uFit: { value: 0 },
+      uInk: { value: new THREE.Color() }, uPaper: { value: new THREE.Color() }, uSky: { value: new THREE.Color() }, uMode: { value: 0 }, uFit: { value: 0 }, tTrail: { value: null }, uTrail: { value: 0 },
       uPanel: { value: new THREE.Vector4() }, uPanelStroke: { value: new THREE.Vector2() },
       uBoxes: { value: Array.from({ length: MAX_BOXES }, () => new THREE.Vector4()) }, uBoxCount: { value: 0 },
       uBoxStroke: { value: new THREE.Vector2() }, uBadge: { value: new THREE.Vector4() },
@@ -201,6 +207,7 @@ export function createPanel(renderer) {
     scene.background = bg
     if (fit) { camera.aspect = aspect; camera.updateProjectionMatrix() }
     u.uFit.value = fit ? 1 : 0
+    u.uTrail.value = p.trail ? 1 : 0; u.tTrail.value = p.trail ?? null
     u.tScene.value = target.texture; u.uMode.value = 0
     toPx(panel, dpr, u.uPanel.value); setBoxes(boxes, dpr)
     u.uEnv.value = p.env ? 1 : 0; u.uHorizon.value = p.horizon; u.uFogAmp.value = p.fogAmp; u.uFogScale.value = p.fogScale; u.uFogPeak.value = p.fogPeak

@@ -4,6 +4,7 @@ import * as hatchScene from './hatch.js'
 import { createPanel, panelParams, panelRanges } from '../look/panel.js'
 import { createStory } from '../story/story.js'
 import { createAgeGate } from '../access/agegate.js'
+import { createInkTrail } from '../look/inktrail.js'
 import { flags } from '../flags.js'
 
 // slice 2 proof: three beats on one scroll, our own copy and character.
@@ -26,7 +27,7 @@ const beats = [
     look: (p, k) => ({ ...p, horizon: 0.78 + 0.5 * k, fogPeak: 0.5 * (1 - k), fogAmp: 0.32 * (1 - k), sky: p.ink }),
     cam: (k) => [0, 1.0, 3.4, 0.9] },
   { id: 'red', screens: 2, caption: ['She keeps walking, because the map is not finished.'],
-    look: (p) => ({ ...p, env: false, sky: '#ab1d18', mid: '#b09c76' }),
+    look: (p) => ({ ...p, env: false, sky: '#ab1d18', mid: '#b09c76', trail: true }),
     cam: (k) => [0.15, 1.45, 1.6 - 0.2 * k, 1.38] },
 ]
 
@@ -54,6 +55,7 @@ export async function create(ctx) {
     document.documentElement.style.overflowY = 'hidden'
     gate.passed.then(() => { for (const b of beats) b.el.inert = false; document.documentElement.style.overflowY = 'auto' })
   }
+  const trail = createInkTrail(ctx.renderer)
   const nightPlate = new THREE.Scene()                          // nothing to draw: the gate plate is all ink
   // reduced motion: the ink stops boiling (story.js already drops the scroll smoothing)
   const still = matchMedia('(prefers-reduced-motion: reduce)')
@@ -80,6 +82,7 @@ export async function create(ctx) {
       lastT = t
       params.boilFps = still.matches ? 0 : 8
       const s = story.update()
+      const trailTex = trail.update(!gate?.open)
       panel.clear(params)
       if (gate?.open) {
         panel.renderPanel('gate', nightPlate, cam, { ...params, env: false, sky: params.ink, panelStroke: 0 }, t, { panel: gate.el }, 0)
@@ -103,6 +106,7 @@ export async function create(ctx) {
         cam.position.set(x, y, z); cam.lookAt(x * 0.3, ty, 0)
         cam.updateMatrixWorld()
         const p = b.look(params, b.progress)
+        if (p.trail) p.trail = trailTex
         constantSpacing(cam, 0.9)
         const [fx, fy] = toCss(v.set(0, 0.02, 0).project(cam)), [sx] = toCss(w.set(0.45, 0.02, 0).project(cam))
         const shadow = p.env === false ? null : { x: fx + (sx - fx) * 0.35, y: fy, w: Math.abs(sx - fx) }
