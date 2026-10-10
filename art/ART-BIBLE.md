@@ -47,14 +47,21 @@ product colour-coding (one hue per product) may break the one-hue rule.
 | ground | red #AB1D18 (scenes), #B8211E (product) | brand primary, deep and saturated |
 | dark ground | maroon #4C1C1C | ground darkened, chroma ~45-55 |
 
-## 4. acceptance gate (run `lab/tools/measure.py`)
+## 4. acceptance gate (run `lab/tools/measure.py`, v2 2026-10-11)
 
-| check | pass |
-|---|---|
-| grey class (mushy lines) | < 6% of frame |
-| crossing hatch | `crossing_patches_pct` inside Santioni's own 0-22 |
-| hatch width / spacing | inside rule 4 (scaled to the image width) |
-| black / colour shares | inside the beat's regime band (section 2) |
+v1 of the gate had three holes, each reproduced with synthetic images before fixing (logs/LOG.md 2026-10-11): a
+figure 20% crosshatched passed (crossing 18.8), a hatch mostly 4x too coarse read 3.5/4/4.5 px, a small mushy
+figure read 2.3% grey on the frame. v2 thresholds are calibrated on the reference frames (research/r2/D5-frames,
+research/m1/frames/run5) and synthetic bad cases:
+
+| check | where | pass | calibration |
+|---|---|---|---|
+| grey areas (`grey_of_marks`: grey pixels with >= 6 grey neighbours, as a share of all marks) | every beat frame and figure render | <= 6% | our renders 0.0-0.3; mushy synthetic 14.8; reference video captures 0.1-11 (compression) |
+| crosshatch (`crossing_largest_region`: largest connected region of crossing patches) | every beat frame | <= 12 patches | crosshatched synthetic 57; reference max 11; ours <= 3 |
+| hatch width / spacing (profile, 81 samples) | FIGURE-ONLY renders (`--scene hatch`), not story frames: environment marks (ground strokes, gouges, architecture) are coarse on purpose | inside rule 4, scaled to the image width; `coarse_share` (patches with spacing > 8 px) <= 25% | ours: width 1/2/3, spacing 3.5/4/5, coarse 15.5; coarse synthetic 65.7 |
+| black / colour shares, solid share | every beat frame | inside the beat's regime band (section 2) | |
+
+`--allow '#b09c76'` (or the brand's skin/mid hex) keeps an allowed flat tone out of the grey count (rule 7).
 
 ## 5. image-gen prompt pattern (Codex image_gen = gpt-image-2)
 
