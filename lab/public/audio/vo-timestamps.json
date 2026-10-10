@@ -1,0 +1,512 @@
+{
+ "fog-1": {
+  "text": "A lone mapmaker walks out into the fog.",
+  "voice": "kokoro-82m/af_heart",
+  "words": [
+   {
+    "text": "A",
+    "start": 0.525,
+    "end": 0.613,
+    "type": "word"
+   },
+   {
+    "text": " ",
+    "start": 0.613,
+    "end": 0.613,
+    "type": "spacing"
+   },
+   {
+    "text": "lone",
+    "start": 0.613,
+    "end": 0.925,
+    "type": "word"
+   },
+   {
+    "text": " ",
+    "start": 0.925,
+    "end": 0.925,
+    "type": "spacing"
+   },
+   {
+    "text": "mapmaker",
+    "start": 0.925,
+    "end": 1.675,
+    "type": "word"
+   },
+   {
+    "text": " ",
+    "start": 1.675,
+    "end": 1.675,
+    "type": "spacing"
+   },
+   {
+    "text": "walks",
+    "start": 1.675,
+    "end": 2.013,
+    "type": "word"
+   },
+   {
+    "text": " ",
+    "start": 2.013,
+    "end": 2.013,
+    "type": "spacing"
+   },
+   {
+    "text": "out",
+    "start": 2.013,
+    "end": 2.188,
+    "type": "word"
+   },
+   {
+    "text": " ",
+    "start": 2.188,
+    "end": 2.188,
+    "type": "spacing"
+   },
+   {
+    "text": "into",
+    "start": 2.188,
+    "end": 2.362,
+    "type": "word"
+   },
+   {
+    "text": " ",
+    "start": 2.362,
+    "end": 2.362,
+    "type": "spacing"
+   },
+   {
+    "text": "the",
+    "start": 2.362,
+    "end": 2.462,
+    "type": "word"
+   },
+   {
+    "text": " ",
+    "start": 2.462,
+    "end": 2.462,
+    "type": "spacing"
+   },
+   {
+    "text": "fog.",
+    "start": 2.462,
+    "end": 2.874,
+    "type": "word"
+   }
+  ]
+ },
+ "fog-2": {
+  "text": "Every line she draws is a road someone will take.",
+  "voice": "kokoro-82m/af_heart",
+  "words": [
+   {
+    "text": "Every",
+    "start": 0.525,
+    "end": 0.825,
+    "type": "word"
+   },
+   {
+    "text": " ",
+    "start": 0.825,
+    "end": 0.825,
+    "type": "spacing"
+   },
+   {
+    "text": "line",
+    "start": 0.825,
+    "end": 1.1,
+    "type": "word"
+   },
+   {
+    "text": " ",
+    "start": 1.1,
+    "end": 1.1,
+    "type": "spacing"
+   },
+   {
+    "text": "she",
+    "start": 1.1,
+    "end": 1.25,
+    "type": "word"
+   },
+   {
+    "text": " ",
+    "start": 1.25,
+    "end": 1.25,
+    "type": "spacing"
+   },
+   {
+    "text": "draws",
+    "start": 1.25,
+    "end": 1.9,
+    "type": "word"
+   },
+   {
+    "text": " ",
+    "start": 1.9,
+    "end": 1.9,
+    "type": "spacing"
+   },
+   {
+    "text": "is",
+    "start": 1.9,
+    "end": 2.038,
+    "type": "word"
+   },
+   {
+    "text": " ",
+    "start": 2.038,
+    "end": 2.038,
+    "type": "spacing"
+   },
+   {
+    "text": "a",
+    "start": 2.038,
+    "end": 2.138,
+    "type": "word"
+   },
+   {
+    "text": " ",
+    "start": 2.138,
+    "end": 2.138,
+    "type": "spacing"
+   },
+   {
+    "text": "road",
+    "start": 2.138,
+    "end": 2.5,
+    "type": "word"
+   },
+   {
+    "text": " ",
+    "start": 2.5,
+    "end": 2.5,
+    "type": "spacing"
+   },
+   {
+    "text": "someone",
+    "start": 2.5,
+    "end": 2.737,
+    "type": "word"
+   },
+   {
+    "text": " ",
+    "start": 2.737,
+    "end": 2.737,
+    "type": "spacing"
+   },
+   {
+    "text": "will",
+    "start": 2.737,
+    "end": 2.875,
+    "type": "word"
+   },
+   {
+    "text": " ",
+    "start": 2.875,
+    "end": 2.875,
+    "type": "spacing"
+   },
+   {
+    "text": "take.",
+    "start": 2.875,
+    "end": 3.252,
+    "type": "word"
+   }
+  ]
+ },
+ "night-1": {
+  "text": "Then the fog closes.",
+  "voice": "kokoro-82m/af_heart",
+  "words": [
+   {
+    "text": "Then",
+    "start": 0.55,
+    "end": 0.662,
+    "type": "word"
+   },
+   {
+    "text": " ",
+    "start": 0.662,
+    "end": 0.662,
+    "type": "spacing"
+   },
+   {
+    "text": "the",
+    "start": 0.662,
+    "end": 0.762,
+    "type": "word"
+   },
+   {
+    "text": " ",
+    "start": 0.762,
+    "end": 0.762,
+    "type": "spacing"
+   },
+   {
+    "text": "fog",
+    "start": 0.762,
+    "end": 1.075,
+    "type": "word"
+   },
+   {
+    "text": " ",
+    "start": 1.075,
+    "end": 1.075,
+    "type": "spacing"
+   },
+   {
+    "text": "closes.",
+    "start": 1.075,
+    "end": 1.705,
+    "type": "word"
+   }
+  ]
+ },
+ "red-1": {
+  "text": "She keeps walking, because the map is not finished.",
+  "voice": "kokoro-82m/af_heart",
+  "words": [
+   {
+    "text": "She",
+    "start": 0.55,
+    "end": 0.65,
+    "type": "word"
+   },
+   {
+    "text": " ",
+    "start": 0.65,
+    "end": 0.65,
+    "type": "spacing"
+   },
+   {
+    "text": "keeps",
+    "start": 0.65,
+    "end": 0.95,
+    "type": "word"
+   },
+   {
+    "text": " ",
+    "start": 0.95,
+    "end": 0.95,
+    "type": "spacing"
+   },
+   {
+    "text": "walking,",
+    "start": 0.95,
+    "end": 1.525,
+    "type": "word"
+   },
+   {
+    "text": "because",
+    "start": 1.6,
+    "end": 1.863,
+    "type": "word"
+   },
+   {
+    "text": " ",
+    "start": 1.863,
+    "end": 1.863,
+    "type": "spacing"
+   },
+   {
+    "text": "the",
+    "start": 1.863,
+    "end": 1.95,
+    "type": "word"
+   },
+   {
+    "text": " ",
+    "start": 1.95,
+    "end": 1.95,
+    "type": "spacing"
+   },
+   {
+    "text": "map",
+    "start": 1.95,
+    "end": 2.212,
+    "type": "word"
+   },
+   {
+    "text": " ",
+    "start": 2.212,
+    "end": 2.212,
+    "type": "spacing"
+   },
+   {
+    "text": "is",
+    "start": 2.212,
+    "end": 2.35,
+    "type": "word"
+   },
+   {
+    "text": " ",
+    "start": 2.35,
+    "end": 2.35,
+    "type": "spacing"
+   },
+   {
+    "text": "not",
+    "start": 2.35,
+    "end": 2.575,
+    "type": "word"
+   },
+   {
+    "text": " ",
+    "start": 2.575,
+    "end": 2.575,
+    "type": "spacing"
+   },
+   {
+    "text": "finished.",
+    "start": 2.575,
+    "end": 3.059,
+    "type": "word"
+   }
+  ]
+ },
+ "map-1": {
+  "text": "She stops to draw the last roads.",
+  "voice": "kokoro-82m/af_heart",
+  "words": [
+   {
+    "text": "She",
+    "start": 0.55,
+    "end": 0.675,
+    "type": "word"
+   },
+   {
+    "text": " ",
+    "start": 0.675,
+    "end": 0.675,
+    "type": "spacing"
+   },
+   {
+    "text": "stops",
+    "start": 0.675,
+    "end": 1.05,
+    "type": "word"
+   },
+   {
+    "text": " ",
+    "start": 1.05,
+    "end": 1.05,
+    "type": "spacing"
+   },
+   {
+    "text": "to",
+    "start": 1.05,
+    "end": 1.15,
+    "type": "word"
+   },
+   {
+    "text": " ",
+    "start": 1.15,
+    "end": 1.15,
+    "type": "spacing"
+   },
+   {
+    "text": "draw",
+    "start": 1.15,
+    "end": 1.413,
+    "type": "word"
+   },
+   {
+    "text": " ",
+    "start": 1.413,
+    "end": 1.413,
+    "type": "spacing"
+   },
+   {
+    "text": "the",
+    "start": 1.413,
+    "end": 1.5,
+    "type": "word"
+   },
+   {
+    "text": " ",
+    "start": 1.5,
+    "end": 1.5,
+    "type": "spacing"
+   },
+   {
+    "text": "last",
+    "start": 1.5,
+    "end": 1.825,
+    "type": "word"
+   },
+   {
+    "text": " ",
+    "start": 1.825,
+    "end": 1.825,
+    "type": "spacing"
+   },
+   {
+    "text": "roads.",
+    "start": 1.825,
+    "end": 2.312,
+    "type": "word"
+   }
+  ]
+ },
+ "map-2": {
+  "text": "Now the map is finished.",
+  "voice": "kokoro-82m/af_heart",
+  "words": [
+   {
+    "text": "Now",
+    "start": 0.55,
+    "end": 0.738,
+    "type": "word"
+   },
+   {
+    "text": " ",
+    "start": 0.738,
+    "end": 0.738,
+    "type": "spacing"
+   },
+   {
+    "text": "the",
+    "start": 0.738,
+    "end": 0.825,
+    "type": "word"
+   },
+   {
+    "text": " ",
+    "start": 0.825,
+    "end": 0.825,
+    "type": "spacing"
+   },
+   {
+    "text": "map",
+    "start": 0.825,
+    "end": 1.087,
+    "type": "word"
+   },
+   {
+    "text": " ",
+    "start": 1.087,
+    "end": 1.087,
+    "type": "spacing"
+   },
+   {
+    "text": "is",
+    "start": 1.087,
+    "end": 1.225,
+    "type": "word"
+   },
+   {
+    "text": " ",
+    "start": 1.225,
+    "end": 1.225,
+    "type": "spacing"
+   },
+   {
+    "text": "finished.",
+    "start": 1.225,
+    "end": 1.743,
+    "type": "word"
+   }
+  ]
+ }
+}

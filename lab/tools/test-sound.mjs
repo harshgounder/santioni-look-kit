@@ -63,6 +63,9 @@ async function record(page, name) {
   writeFileSync(f, Buffer.from(b64, 'base64'))
   return JSON.parse(execFileSync('python3', ['-I', `${root}../tools/audio_measure.py`, f]).toString())
 }
+// beds only for the bed-mix numbers: wait until no voice plays (ducking would lower the beds), then mute vo
+await p.waitForFunction(() => { const d = window.__audio.debug(); return !d.vo && !d.queue.length }, { timeout: 20000 }).catch(() => {})
+await p.evaluate(() => window.__audio.busGain('vo', 0)); await sleep(1500)
 let m = await record(p, 'fog')
 check('fog beat bed mix -24 +- 3 LUFS (6 dB under the voice)', m.lufs_i >= -27 && m.lufs_i <= -21, `(${m.lufs_i} LUFS, tp ${m.true_peak_dbtp})`)
 await p.evaluate(() => scrollTo(0, 2900)); await sleep(3500); d = await dbg(p)
@@ -75,6 +78,29 @@ await sleep(1500); d = await dbg(p)
 check('pen-scratch falls when the pointer stops', gain(d, 'pen-scratch') < 0.1, `(pen ${gain(d, 'pen-scratch')})`)
 m = await record(p, 'red')
 check('red beat bed mix -24 +- 3 LUFS, peaks under -1 dBTP', m.lufs_i >= -27 && m.lufs_i <= -21 && m.true_peak_dbtp <= -1, `(${m.lufs_i} LUFS, tp ${m.true_peak_dbtp})`)
+
+// 2b. voice-over: waits for the reader, ducks the music, karaoke follows the words
+p.evaluate(() => window.__audio.busGain('vo', 1))
+await p.close()
+p = await open()
+await p.evaluate(() => { window.__voLog = []; const u = window.__audio.update; window.__audio.update = (y, dt) => { const r = u(y, dt); if (r) window.__voLog.push([r.id, +r.t.toFixed(2)]); return r } })
+await p.keyboard.press('Tab'); await p.keyboard.press('Enter')
+// keep scrolling (more than 0.6 px per frame) from the gesture on, through loading and arrival: no voice may start
+const t0 = Date.now(); let y = 0
+while (Date.now() - t0 < 4000) { y += 40; await p.evaluate((v) => scrollTo(0, v % 600), y); await sleep(30) }
+check('sounds loaded while scrolling', await ready(p))
+let vlog = await p.evaluate(() => window.__voLog.length)
+check('no voice while the reader keeps scrolling', vlog === 0, `(${vlog} frames with voice)`)
+await p.evaluate(() => scrollTo(0, 0)); await sleep(2500)
+d = await dbg(p)
+check('voice starts once the reader rests (fog-1)', d.vo === 'fog-1' || (await p.evaluate(() => window.__voLog.some((v) => v[0] === 'fog-1'))), `(vo=${d.vo})`)
+check('music ducks under the voice', d.vo ? d.music < 0.6 : true, `(music bus ${d.music})`)
+const lit = await p.evaluate(() => [...document.querySelectorAll('[data-beat="fog"] .caption .w')].map((w) => +(w.style.getPropertyValue('--k') || 0)))
+check('karaoke: some caption words lit, not all', lit.some((k) => k > 0.5) && lit.some((k) => k < 0.1), `(${lit.map((k) => k.toFixed(1)).join(' ')})`)
+m = await record(p, 'fog-vo')
+check('voice sits over the beds (mix with voice >= -21 LUFS)', m.lufs_i >= -21 && m.true_peak_dbtp <= -1, `(${m.lufs_i} LUFS, tp ${m.true_peak_dbtp})`)
+await sleep(6000); d = await dbg(p)
+check('second caption voiced after the first, then music back up', !d.vo && d.music > 0.9 && (await p.evaluate(() => window.__voLog.some((v) => v[0] === 'fog-2'))), `(vo=${d.vo}, music ${d.music})`)
 
 // 3. mute is remembered across visits, and a remembered "off" survives the first click
 await p.click('.sound-toggle'); d = await dbg(p)

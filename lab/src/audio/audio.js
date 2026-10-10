@@ -150,6 +150,8 @@ export function createAudio({ base = `${import.meta.env.BASE_URL}audio/`, duckDb
 
   return {
     button, unlock, loop, play, queueVo, dropVo, update, setMuted,
+    // per-bus volume (music | sfx | vo), e.g. for a settings panel; the ducking rides on top of music
+    busGain(name, gain) { if (buses?.[name]) (name === 'music' ? buses.music : buses[name]).gain.setTargetAtTime(gain, ctx.currentTime, 0.05) },
     get ready() { return !!ctx && buffers.size > 0 && loops.size > 0 },
     get state() { return ctx?.state ?? 'locked' },
     get muted() { return muted },

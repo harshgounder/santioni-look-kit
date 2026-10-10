@@ -35,7 +35,7 @@ def words_of(result, offset):
     return out
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument('--voice', default='af_heart'); ap.add_argument('--speed', type=float, default=0.92)
+    ap = argparse.ArgumentParser(); ap.add_argument('--voice', default='af_heart'); ap.add_argument('--speed', type=float, default=1.0)   # < 1 adds a phantom vowel at clip start (hexgrad/kokoro#344)
     a = ap.parse_args()
     script = json.loads((ROOT / 'lab/src/scenes/story-script.json').read_text())
     pipe = KPipeline(lang_code='a', repo_id='hexgrad/Kokoro-82M')
@@ -59,6 +59,13 @@ def main():
             from audio_measure import measure
             mono = measure(str(OUT / f'vo-{vid}.ogg'))                     # the shipped mono file
             manifest['sounds'][f'vo-{vid}'] = {'bus': 'vo', 'loop': False, 'seconds': m['seconds'], 'lufs': m['lufs_i'], 'files': [f'vo-{vid}.ogg', f'vo-{vid}.m4a']}
+            # the model's last word also covers the closing punctuation pause (measured +0.18..0.22 s past the
+            # speech): end it where the shipped audio actually falls under -42 dBFS
+            pcm = subprocess.run(['ffmpeg', '-v', 'error', '-i', str(OUT / f'vo-{vid}.ogg'), '-ac', '1', '-ar', '48000', '-f', 'f32le', '-'], capture_output=True, check=True).stdout
+            y = np.frombuffer(pcm, np.float32); env = np.sqrt(np.convolve(y ** 2, np.ones(480) / 480, 'same'))
+            speech_end = np.nonzero(env > 10 ** (-42 / 20))[0][-1] / 48000
+            last = [w for w in words if w['type'] == 'word'][-1]
+            last['end'] = round(max(last['start'] + 0.05, min(last['end'], speech_end + 0.02)), 3)
             stamps[vid] = {'text': text, 'voice': f'kokoro-82m/{a.voice}', 'words': words}
             n = sum(w['type'] == 'word' for w in words)
             ok = abs(mono['lufs_i'] + 20.5) <= 1.5 and mono['true_peak_dbtp'] <= -2 and n == len(text.split())
