@@ -1,14 +1,19 @@
 import * as THREE from 'three/webgpu'
 import {
   Fn, uniform, float, attribute, vec2, vec4, positionLocal, normalLocal, normalWorld, modelWorldMatrix,
-  dot, fract, abs, floor, mod, mix, smoothstep, dFdx, dFdy, length, sin, clamp, max, select, frontFacing,
+  vec3, dot, fract, abs, floor, mod, mix, smoothstep, dFdx, dFdy, length, clamp, max, select, frontFacing,
 } from 'three/tsl'
 
 // same hatch look as look/hatch.js, written in TSL for WebGPURenderer (falls back to WebGL2 by itself).
 // one difference: the outline is pushed out along the local normal by a width converted from pixels on
 // the CPU each frame (uniform for the whole figure), where the GLSL version offsets in clip space per vertex.
 
-const hash = Fn(([p]) => fract(sin(dot(p, vec2(127.1, 311.7))).mul(43758.5453)))
+// hash without sine (Dave Hoskins, MIT): the same as look/hatch.js (review #11)
+const hash = Fn(([p]) => {
+  const p3 = fract(vec3(p.x, p.y, p.x).mul(0.1031)).toVar()
+  p3.addAssign(dot(p3, p3.yzx.add(33.33)))
+  return fract(p3.x.add(p3.y).mul(p3.z))
+})
 const noise = Fn(([p]) => {
   const i = floor(p), f = fract(p)
   const u = f.mul(f).mul(float(3).sub(f.mul(2)))
@@ -29,8 +34,10 @@ export function createHatch() {
     outlineLocal: uniform(0), ao: uniform(0.6),
   }
 
-  const color = Fn(([mid, aoNode]) => {
-    const posW = modelWorldMatrix.mul(vec4(positionLocal, 0)).xyz        // object-attached, world units
+  const color = Fn(([mid, aoNode, posNode]) => {
+    // line space: the baked hatchPos when the mesh has one (fixed on the surface, review #17, see hatch.js), else
+    // the skinned position
+    const posW = modelWorldMatrix.mul(vec4(posNode, 0)).xyz            // object-attached, world units
     const light = dot(normalWorld, u.lightDir).sub(aoNode.mul(u.ao))   // baked occlusion pushes toward shadow
     const state = mod(floor(u.time.mul(u.boilFps)), u.boilStates)
     const a = dot(posW, u.lineAlong).mul(u.lineTile)
@@ -47,13 +54,13 @@ export function createHatch() {
   })
 
   const fill = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide })
-  fill.colorNode = color(u.mid, float(0))
+  fill.colorNode = color(u.mid, float(0), positionLocal)
   const variants = []
   // a fill material for one mesh: its own middle colour (param key) and the baked AO when the mesh has `_ao`
-  function fillFor({ midKey = 'mid', ao = false } = {}) {
+  function fillFor({ midKey = 'mid', ao = false, hatchPos = false } = {}) {
     const mid = uniform(new THREE.Color())
     const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide })
-    m.colorNode = color(mid, ao ? attribute('_ao', 'float') : float(0))
+    m.colorNode = color(mid, ao ? attribute('_ao', 'float') : float(0), hatchPos ? attribute('hatchPos', 'vec3') : positionLocal)
     variants.push([mid, midKey]); return m
   }
   const outline = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide })

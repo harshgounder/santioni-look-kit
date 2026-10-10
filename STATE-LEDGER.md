@@ -23,17 +23,21 @@ rule after any compaction: run `bash tools/verify_state.sh` (full, ~10 min) or `
 | titles: display face Gloock (OFL) chosen BY MEASUREMENT vs the reference (not Caacupe One / Libre Caslon Condensed, which the audit suggested); letters painted in GL, h1 real | logs/LOG.md 2026-10-11; lab/public/fonts/Gloock-Regular.latin.woff2 |
 | ground marks: gouge (night dissolve, carves the figure), wood grain (red), dry brush (title sky, only on dark pixels) | commit ca77df4 |
 | art gate = lab/tools/measure.py v2: grey areas of marks <= 6, largest crossing region <= 12, figure-only coarse_share <= 25, regime bands for black/solid | `python3 -I lab/tools/gate_selftest.py` -> PASSED (5/5); art/ART-BIBLE.md section 4 |
-| tests at the last full run (2026-10-11): test-sound 29/29, test-hold 11/11, test-agegate 12/12, test-resize PASS (map + fog insets, 3 sizes), probe-story 12/12, inset-probe PASS at dpr 1 and 2, trail rate PASS, beats 5/5 live | verify_state.sh |
+| tests at the last full run (2026-10-11, 62/62): test-sound 29/29, test-hold 11/11, test-agegate 12/12, test-resize PASS, probe-story 12/12, inset-probe PASS at dpr 1, 2 and after a resize, swim-probe PASS, test-longrun PASS, trail rate PASS, beats 5/5 live | verify_state.sh |
 | slice-1 review #7 + #6 FIXED: insets render into their own inset-sized target (look/panel.js insetFor), line density scaled by inset height; outline = CSS px x pixel ratio against the ACTUAL target, set per draw (bindOutline, GLSL + TSL). before: outline 0.55-1.64 CSS px, moire; after: 3.1-3.3 at dpr 1 AND 2 (canvas view reads ~3 for outline 4.4, so they match) | lab/tools/inset-probe.mjs (fails on the old code: outline 1.64 / 0.89) |
 | #16 FIXED: shot.mjs --dpr; exit 2 on page/console error, model fallback or missing preset (--allow-fallback); main.js preset check by content type (a missing preset used to hang the page) | LOG 2026-10-11 |
 | #9 FIXED: codex_img.sh v2 exits non-zero on codex failure / no image, archives an old PROMPT.png to .vN first | tested with a fake codex (LOG) |
 | #14 FIXED: inkify takes hex with or without '#', rejects anything else | LOG |
 | #10 FIXED: ink trail bleed scaled by dt | lab/tools/test_trail_rate.py (v1 maths: stroke gone at 120 Hz, 0.64 at 30 Hz) |
+| #17 FIXED (v2): hatch lines use a baked `hatchPos` = mean skinned pose over the walk (scenes/hatch.js bakeHatchPos), NOT the raw `position` (tried first: hat 4.2x off in units, A-pose packed sleeve lines) | lab/tools/swim-probe.mjs (units per mesh 0.96-1.01, zero slide; v1 skinned slid 0.18 periods/frame) |
+| #11 FIXED + uptime bug: sin-free hash (Hoskins, MIT, THIRD-PARTY-NOTICES.md) in all 3 shaders; panel boil state wrapped at 4096 (unwrapped, the marks degraded with uptime: at 100 h the ground strokes were gone) | lab/tools/test-longrun.mjs (fails on the old panel) |
+| #5 FIXED: sleeve rings by parallel transport (twist R 118.7 / L 45.8 deg -> 0); both character glbs rebuilt from the CC0 recipe; stride still 1.081 m/s | dress.py prints SLEEVE TWIST on every build |
+| reviewer pass on de0c4b1: inset rect snapped to device px; inset-probe --resize (test-resize alone passed with setSize removed); shot.mjs load-time errors + preset typo exit 2 | LOG 2026-10-11 |
 | #15 FIXED: probe-story asserts the 0.5-per-60fps-frame smoothing at 30/60/120/144 Hz with synthetic timestamps + reduced motion; story.js clamps dt >= 0 (an older timestamp pushed the position AWAY from the target: 4 checks fail on the old code) | probe-story 12/12 |
 
 ## 2. NOT done (do not believe a summary that says otherwise)
 
-- slice-1 review fixes still open (#7 #6 #9 #10 #14 #15 #16 FIXED 2026-10-11, see section 1): #17 hatch lines use the SKINNED position and swim over moving limbs; #11 sin() hash precision at large arguments; #8 presets hatch.mapmaker/mapwalk/maprest use the broken Xbot retarget or .local files; #5 right sleeve twists ~120 deg at the elbow (needs dress.py parallel transport + Blender rebuild + re-bake of the walk); (#12, #13 fixed in measure v2.) ALSO FOUND 2026-10-11: panel.js boil state = floor(uTime * uBoilFps) never wraps, so its sin-hash arguments grow for as long as the page is open (fix with #11).
+- slice-1 review fixes still open (#5 #6 #7 #9 #10 #11 #14 #15 #16 #17 FIXED 2026-10-11, see section 1): #8 presets hatch.mapmaker/mapwalk/maprest use the broken Xbot retarget or .local files; (#12, #13 fixed in measure v2.)
 - after those: re-run gate v2 on every beat + figure-only render and record the numbers.
 - visual audit fix #3: the character (hood, robe trail, face detail, arm swing; head reads bald from below in the red beat).
 - slice 2 remaining: crumble transition, product carousel, glass refraction.
@@ -53,6 +57,8 @@ rule after any compaction: run `bash tools/verify_state.sh` (full, ~10 min) or `
 | "the map beat passes solid share" | no: 77-79 vs 85-91, a deliberate choice by eye (engraved band) |
 | "title plate black 88-100%" | no: live reference frame ~67%; ours 66.5% in-panel (the 88-100 came from crops) |
 | "speed 0.92 VO" | no: 1.0 |
+| "hatch lines use the raw rest `position` (like the reference)" | no: that first #17 fix was wrong (hat 4.2x off in units); lines use the baked `hatchPos` (mean skinned walk pose). the LOG keeps the wrong entry with a CORRECTION below it |
+| "the inset 1:1 fix was proven with pixels" | no: outline + spacing were measured; the sub-pixel snap is exact by construction, its old defect could not be shown with pixels |
 | "footsteps from foot bones" | no: from the clip's precomputed plant phases crossed by the beat's walk time |
 | "the reviewer findings were fixed because the reviewer said so" | every one was reproduced by the main session first; slice-1 ones are mostly still OPEN (section 2) |
 | "tests prove the fixes" | tested on the old code: age gate 2-digit, hold focus, hold blur-release, music volume all FAIL on the old code; touch tap does NOT (Chromium auto-resumes; the iOS fix rests on the spec) |

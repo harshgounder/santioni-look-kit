@@ -38,7 +38,8 @@ for f in HANDOFF-2026-10-10.md STATE-LEDGER.md art/ART-BIBLE.md art/SOUND-BIBLE.
   lab/public/audio/manifest.json lab/public/audio/vo-timestamps.json lab/public/fonts/Gloock-Regular.latin.woff2 \
   lab/tools/measure.py lab/tools/gate_selftest.py lab/tools/beats.mjs lab/tools/test-sound.mjs lab/tools/test-hold.mjs \
   lab/tools/test-agegate.mjs lab/tools/test-resize.mjs tools/sound/build_sound.py tools/sound/build_vo.py tools/audio_measure.py \
-  lab/tools/inset-probe.mjs lab/tools/probe-story.mjs lab/tools/test_trail_rate.py lab/tools/shot.mjs; do
+  lab/tools/inset-probe.mjs lab/tools/probe-story.mjs lab/tools/test_trail_rate.py lab/tools/shot.mjs \
+  lab/tools/swim-probe.mjs lab/tools/test-longrun.mjs THIRD-PARTY-NOTICES.md; do
   [ -f "$f" ] && ok "file $f" || bad "missing $f"
 done
 chk "manifest has exactly 28 sounds (6 loops, 16 one-shots, 6 voice clips)" "[ \$(python3 -c 'import json;print(len(json.load(open(\"lab/public/audio/manifest.json\"))[\"sounds\"]))') -eq 28 ]"
@@ -48,7 +49,7 @@ python3 -I lab/tools/gate_selftest.py >/tmp/vs-gate.txt 2>&1 && ok "gate self-te
 python3 -I lab/tools/test_trail_rate.py >/tmp/vs-trail.txt 2>&1 && ok "ink trail same at 30/60/120/144 Hz (review #10)" || bad "trail rate: $(tail -1 /tmp/vs-trail.txt)"
 (cd lab && npm run build >/tmp/vs-build.txt 2>&1) && ok "vite build" || bad "vite build"
 if [ "$1" != "--quick" ]; then
-  run() { local t=$1 want=$2; local out; out=$(cd lab && timeout 900 node tools/$t.mjs 2>&1 | grep -E 'passed|PASS no WebGL' | tail -1)
+  run() { local t=$1 want=$2; local out; out=$(cd lab && timeout 900 node tools/$t.mjs 2>&1 | grep -E 'passed|^PASS|^FAIL' | tail -1)
     echo "$out" | grep -qE "^$want" && ok "$t: $out" || bad "$t: got '$out', want '$want'"; }
   run test-agegate "12/12 passed"
   run test-hold "11/11 passed"
@@ -57,6 +58,10 @@ if [ "$1" != "--quick" ]; then
   run probe-story "12/12 passed"
   for d in 1 2; do out=$(cd lab && timeout 900 node tools/inset-probe.mjs --dpr $d 2>&1 | tail -1)
     echo "$out" | grep -q '^PASS' && ok "inset-probe dpr $d: $out" || bad "inset-probe dpr $d: $out"; done
+  out=$(cd lab && timeout 900 node tools/inset-probe.mjs --resize 900x700 2>&1 | tail -1)
+  echo "$out" | grep -q '^PASS' && ok "inset-probe after a resize: $out" || bad "inset-probe after a resize: $out"
+  run swim-probe "PASS hatch lines fixed on the surface in world units"
+  run test-longrun "PASS marks unchanged after 1 h and 100 h"
   out=$(cd lab && timeout 900 node tools/beats.mjs --dead 2.5 2>&1 | grep -cE '^live')
   [ "$out" = "5" ] && ok "beats.mjs: 5/5 beats live (title fog night red map)" || bad "beats.mjs: $out/5 live"
 fi

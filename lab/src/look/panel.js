@@ -34,7 +34,9 @@ uniform vec4 uGround;                // engraved marks on the sky/ground: x = ty
 uniform vec3 uShadow;                // cast shadow centre x, y (device px from top), half width px
 varying vec2 vUv;
 
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+// hash without sine (Dave Hoskins, MIT, shadertoy 4djSRW): sin()-based hashes lose precision at large arguments
+// and differ between GPUs (review #11)
+float hash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float noise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
   f = f * f * (3.0 - 2.0 * f);
@@ -102,7 +104,10 @@ vec4 rect(vec4 r) { return vec4(r.x + r.z * 0.5, uRes.y - (r.y + r.w * 0.5), r.z
 
 void main() {
   vec2 p = gl_FragCoord.xy;
-  float state = floor(uTime * uBoilFps);
+  // boil state, wrapped: unbounded, its noise arguments grew for as long as the page stayed open and the marks
+  // degraded (measured 2026-10-11: after 1 h the border wobble was gone, after 10 h the fog edge was a smooth bump,
+  // after 100 h the ground strokes had vanished). 4096 states = 512 s at 8 fps before a pattern repeats
+  float state = mod(floor(uTime * uBoilFps), 4096.0);
 
   if (uMode == 2) {
     // paper grain, multiplied over the finished frame (blend = multiply), in screen (sRGB) values:
@@ -315,8 +320,12 @@ export function createPanel(renderer) {
     const r = panel.getBoundingClientRect()
     if (r.bottom < -40 || r.top > innerHeight + 40) return false
     const aspect = camera.aspect
-    if (fit) { camera.aspect = r.width / r.height; camera.updateProjectionMatrix() }
-    const target = fit ? insetFor(key, Math.max(1, Math.round(r.width * dpr)), Math.max(1, Math.round(r.height * dpr))) : targetFor()
+    // an inset is snapped to the device-pixel grid and its target has exactly that size, so every pixel samples one
+    // texel centre (a target of round(w) texels under a fractional rect dropped or doubled a column: 282 texels in
+    // 281.6 px at 1280 px wide; review of de0c4b1)
+    const snap = fit && [Math.round(r.left * dpr), Math.round(r.top * dpr), Math.round(r.right * dpr), Math.round(r.bottom * dpr)]
+    if (fit) { camera.aspect = (snap[2] - snap[0]) / Math.max(1, snap[3] - snap[1]); camera.updateProjectionMatrix() }
+    const target = fit ? insetFor(key, Math.max(1, snap[2] - snap[0]), Math.max(1, snap[3] - snap[1])) : targetFor()
     const bg = scene.background; scene.background = null   // the compositor owns the background, always
     renderer.setClearColor(0x000000, 0)                   // figure alpha masks the environment / colour ground
     renderer.setRenderTarget(target); renderer.clear(); renderer.render(scene, camera)
@@ -329,7 +338,8 @@ export function createPanel(renderer) {
     const gr = p.ground, types = { gouge: 1, grain: 2, brush: 3 }
     u.uGround.value.set(gr ? types[gr.type] ?? 0 : 0, gr?.amount ?? 1, gr?.tone ?? 0.5, gr?.seed ?? 1)
     u.tScene.value = target.texture; u.uMode.value = 0
-    toPx(panel, dpr, u.uPanel.value); setBoxes(boxes, dpr)
+    if (fit) u.uPanel.value.set(snap[0], snap[1], snap[2] - snap[0], snap[3] - snap[1]); else toPx(panel, dpr, u.uPanel.value)
+    setBoxes(boxes, dpr)
     u.uEnv.value = p.env ? 1 : 0; u.uHorizon.value = p.horizon; u.uFogAmp.value = p.fogAmp; u.uFogScale.value = p.fogScale; u.uFogPeak.value = p.fogPeak
     const sh = shadow ?? { x: 0, y: 0, w: 0 }
     u.uShadow.value.set(sh.x * dpr, sh.y * dpr, sh.w * dpr)

@@ -1,7 +1,8 @@
 # build our character (the old mapmaker) in Blender 5.2 from an MPFB base body (MakeHuman assets are CC0)
 # usage: blender -b --factory-startup --python art/character/build_mapmaker.py -- OUT.glb [WALK_SOURCE.glb]
-# WALK_SOURCE = any Mixamo-skeleton glTF with a walk action (local test: three.js Xbot). the baked result is
-# Mixamo-derived, so a walk-baked OUT stays local (never in a public repo); the bare body is CC0.
+# WALK_SOURCE = a glTF with a walk action, mapped onto our Mixamo-NAMED rig by retarget.py. shipped walk: the CC0
+# Quaternius Universal Animation Library with WALK_MAP=rigify (art/character/SOURCES.md has the exact command).
+# a walk taken from a Mixamo-derived source (e.g. the three.js Xbot) stays local (*.local*.glb, git-ignored).
 # step 1 (this file so far): body proportions + Mixamo-compatible rig + clean export copy + glTF with explicit flags
 import importlib, sys, bpy
 

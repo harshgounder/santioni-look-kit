@@ -19,6 +19,9 @@ varying vec3 vPosO;
 attribute float _ao;      // baked in Blender (art/character/dress.py), 0 open .. 1 occluded
 varying float vAo;
 #endif
+#ifdef USE_HATCHPOS
+attribute vec3 hatchPos;  // where the lines are drawn: the walk's mean skinned pose (scenes/hatch.js bakeHatchPos)
+#endif
 
 void main() {
   #include <beginnormal_vertex>
@@ -26,7 +29,16 @@ void main() {
   #include <skinnormal_vertex>
   #include <begin_vertex>
   #include <skinning_vertex>
-  vPosO = mat3(modelMatrix) * transformed; // object-attached, but in world units (models ship in cm or m)
+  // object-attached line space, in world units (models ship in cm or m). with hatchPos the lines are fixed on the
+  // surface and move with a limb: from the skinned position (v1, the fallback) the pattern slid a median 0.18 of a
+  // line period per 60 fps frame while walking (p90 0.61, lab/tools/swim-probe.mjs, review #17). the raw position
+  // was tried first: not in world units for every mesh (the hat's skin keeps its scale, 4.2x) and the A-pose rest
+  // packed the lines where the lowered arm turns away
+  #ifdef USE_HATCHPOS
+    vPosO = mat3(modelMatrix) * hatchPos;
+  #else
+    vPosO = mat3(modelMatrix) * transformed;
+  #endif
   #ifdef USE_AO
     vAo = _ao;
   #endif
@@ -51,7 +63,9 @@ uniform float uTime, uBoilFps, uBoilStates, uLineTile, uWobble, uTooth, uShadow,
 varying vec3 vNormalW;
 varying vec3 vPosO;
 
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+// hash without sine (Dave Hoskins, MIT, shadertoy 4djSRW): sin()-based hashes lose precision at large arguments
+// and differ between GPUs (review #11)
+float hash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float noise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
   f = f * f * (3.0 - 2.0 * f);
@@ -129,9 +143,9 @@ export function createHatch() {
 
   // a fill material for one mesh: its own middle colour (param key) and the baked AO when the mesh has `_ao`
   const variants = []
-  function fillFor({ midKey = 'mid', ao = false } = {}) {
+  function fillFor({ midKey = 'mid', ao = false, hatchPos = false } = {}) {
     const m = new THREE.ShaderMaterial({ uniforms: { ...uniforms, uMid: { value: new THREE.Color() } }, vertexShader: vertex,
-      fragmentShader: fragment, side: THREE.DoubleSide, defines: ao ? { USE_AO: '' } : {} })
+      fragmentShader: fragment, side: THREE.DoubleSide, defines: { ...(ao ? { USE_AO: '' } : {}), ...(hatchPos ? { USE_HATCHPOS: '' } : {}) } })
     variants.push([m, midKey]); return m
   }
 

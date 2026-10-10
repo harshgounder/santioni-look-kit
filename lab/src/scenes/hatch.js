@@ -27,6 +27,26 @@ function retargetByName(clip, model) {
   return new THREE.AnimationClip(clip.name, clip.duration, tracks)
 }
 
+// line space for the hatch (review #17): each vertex's MEAN skinned position over the walk cycle, as a `hatchPos`
+// attribute. fixed per vertex, so the lines stay on the surface while it moves (no swim); skinned, so it is in the
+// same world units as what is drawn (the raw `position` is not: the hat's skin keeps a 4.2x scale in its bind
+// matrices); and the mean of the cycle, so lines sit on the limbs as in a typical walking pose, not the A-pose rest.
+// returns the bake time in ms (about 20k vertices x n poses on the CPU, once at load)
+function bakeHatchPos(model, mixer, clip, n = 16) {
+  const t0 = performance.now(), meshes = [], v = new THREE.Vector3()
+  model.traverse((o) => { if (o.isSkinnedMesh) meshes.push(o) })
+  const acc = meshes.map((o) => new Float32Array(o.geometry.attributes.position.count * 3))
+  for (let k = 0; k < n; k++) {
+    mixer.setTime((k / n) * clip.duration); model.updateMatrixWorld(true)
+    meshes.forEach((o, j) => {
+      const a = acc[j]
+      for (let i = 0; i < a.length / 3; i++) { o.getVertexPosition(i, v); a[3 * i] += v.x / n; a[3 * i + 1] += v.y / n; a[3 * i + 2] += v.z / n }
+    })
+  }
+  meshes.forEach((o, j) => o.geometry.setAttribute('hatchPos', new THREE.BufferAttribute(acc[j], 3)))
+  return performance.now() - t0
+}
+
 export async function create({ renderer, camera }) {
   const scene = new THREE.Scene()
   const hatch = renderer.isWebGPURenderer ? (await import('../look/hatch-tsl.js')).createHatch() : createHatch()
@@ -39,11 +59,21 @@ export async function create({ renderer, camera }) {
   const animations = gltf.animations.length ? gltf.animations : (await tryLoad(params.animSource))?.animations ?? []
   if (!animations.length) params.rest = true
   const model = gltf.scene
+  // rest pose = the bones' transforms as loaded (glTF rest), taken before anything poses them (bakeHatchPos does).
+  // skeleton.pose() is not used: it treats the root bone's world matrix as local and drops the armature node's own
+  // transform, which blew our character up
+  const restPose = []
+  model.traverse((o) => o.isBone && restPose.push([o, o.position.clone(), o.quaternion.clone(), o.scale.clone()]))
   const hulls = []
+  const mixer = new THREE.AnimationMixer(model)
+  let clip = THREE.AnimationClip.findByName(animations, params.clip) ?? animations[0]
+  if (clip && !gltf.animations.length) clip = retargetByName(clip, model)
+  if (clip) mixer.clipAction(clip).play()
+  const baked = clip ? bakeHatchPos(model, mixer, clip) : 0
   model.traverse((o) => {
     if (!o.isMesh) return
     // skin (body) in paper, everything else (coat, sleeves, hat) in the middle colour; baked AO when present
-    o.material = hatch.fillFor({ midKey: /body/i.test(o.name) ? 'skin' : 'mid', ao: '_ao' in o.geometry.attributes })
+    o.material = hatch.fillFor({ midKey: /body/i.test(o.name) ? 'skin' : 'mid', ao: '_ao' in o.geometry.attributes, hatchPos: 'hatchPos' in o.geometry.attributes })
     o.frustumCulled = false
     // outline = a second skinned copy drawn back-face only, pushed out in screen space
     const hull = o.isSkinnedMesh ? new THREE.SkinnedMesh(o.geometry, hatch.outline) : new THREE.Mesh(o.geometry, hatch.outline)
@@ -58,14 +88,6 @@ export async function create({ renderer, camera }) {
   }
   scene.add(model)
 
-  // rest pose = the bones' transforms as loaded (glTF rest). skeleton.pose() is not used: it treats the root
-  // bone's world matrix as local and drops the armature node's own transform, which blew our character up
-  const restPose = []
-  model.traverse((o) => o.isBone && restPose.push([o, o.position.clone(), o.quaternion.clone(), o.scale.clone()]))
-  const mixer = new THREE.AnimationMixer(model)
-  let clip = THREE.AnimationClip.findByName(animations, params.clip) ?? animations[0]
-  if (clip && !gltf.animations.length) clip = retargetByName(clip, model)
-  if (clip) mixer.clipAction(clip).play()
   // foot plants of the clip, found once: each foot's height over two cycles with hysteresis (lift 6 cm to re-arm,
   // plant below 2 cm over its lowest point). footsteps fire when a beat's walk time crosses these phases, so they
   // follow a scroll-scrubbed walk exactly and never read bones posed by another beat (review 2026-10-11)
@@ -94,6 +116,7 @@ export async function create({ renderer, camera }) {
     scene,
     model,
     clips: animations.map((c) => c.name),
+    hatchBakeMs: baked,
     get walking() { return !params.rest && !!clip },             // time-driven or scroll-scrubbed (story beats)
     clipDuration: clip?.duration ?? 0,
     plants,

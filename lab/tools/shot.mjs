@@ -56,15 +56,17 @@ const browser = await puppeteer.launch({
 })
 
 let code = 1
+let problems = []
 for (let attempt = 1; attempt <= 2 && code === 1; attempt++) try {   // only a blank frame is retried
   if (attempt > 1) console.log('blank frame, retrying once')
   const page = await browser.newPage()
   const logs = []
-  const problems = []
+  problems = []
   page.on('console', (m) => {
     logs.push(`${m.type()}: ${m.text()}`)
     if (m.type() === 'error') problems.push(`console error: ${m.text()}`)
-    if (!a['allow-fallback'] && /model .* missing|preset .* not found/.test(m.text())) problems.push(`fallback: ${m.text()}`)
+    if (!a['allow-fallback'] && /model .* missing/.test(m.text())) problems.push(`fallback: ${m.text()}`)
+    if (/preset .* not found/.test(m.text())) problems.push(`missing preset: ${m.text()}`)   // never allowed: the shot would not show what was asked
   })
   page.on('pageerror', (e) => { logs.push(`pageerror: ${e.message}`); problems.push(`pageerror: ${e.message}`) })
   await page.goto(url)
@@ -116,6 +118,9 @@ for (let attempt = 1; attempt <= 2 && code === 1; attempt++) try {   // only a b
   await page.close()
 } catch (e) {
   console.error('shot failed:', e.message)
+  // an error while loading (a scene that throws in create) ends in the ready timeout: report it as the page error
+  // it is, exit 2, and don't retry it as if the frame were blank (review of de0c4b1)
+  if (problems.length) { console.log(`FAIL ${problems.length} problem(s): ${problems.join(' | ')}`); code = 2 }
 }
 await browser.close()
 await server.close()

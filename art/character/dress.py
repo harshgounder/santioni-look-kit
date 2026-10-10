@@ -77,11 +77,23 @@ def _sleeve_rings(mesh, root, side):
         return max(((q - p) - axis * (q - p).dot(axis)).length for q in near) if near else 0.04
     rings = []
     path = [a.lerp(e, t / 6) for t in range(6)] + [e.lerp(h, t / 6) for t in range(7)]
+    # ring frames by parallel transport: the first ring picks any perpendicular, each next ring carries the previous
+    # one over (projected onto its own plane). v1 picked axis.orthogonal() per ring, which jumps when the arm bends
+    # at the elbow: the right sleeve twisted ~120 deg between two rings (review #5). both are measured and printed.
+    u, twist_old, twist_new, u_old_prev = None, [], [], None
+    def turn(p, q, axis):   # angle between two ring frames, measured in the plane of `axis`
+        p = (p - axis * p.dot(axis)).normalized(); q = (q - axis * q.dot(axis)).normalized()
+        return math.degrees(p.angle(q)) if p.length and q.length else 0.0
     for k, p in enumerate(path):
         axis = ((path[min(k + 1, len(path) - 1)] - path[max(k - 1, 0)])).normalized()
-        u = axis.orthogonal().normalized(); v = axis.cross(u)
+        u_old = axis.orthogonal().normalized()
+        u_new = axis.orthogonal().normalized() if u is None else (u - axis * u.dot(axis)).normalized()
+        if u is not None: twist_old.append(turn(u_old_prev, u_old, axis)); twist_new.append(turn(u, u_new, axis))
+        u, u_old_prev = u_new, u_old
+        v = axis.cross(u)
         rr = radius_at(p, axis) + 0.02 + (0.03 * (k - 9) / 3 if k > 9 else 0)   # cuff flares at the wrist
         rings.append([p + (u * math.cos(2 * math.pi * i / 24) + v * math.sin(2 * math.pi * i / 24)) * rr for i in range(24)])
+    print('SLEEVE TWIST', side, 'max deg between rings: orthogonal()', round(max(twist_old), 1), '-> transported', round(max(twist_new), 1))
     return rings
 
 def _skin(ob, mesh, root, hips_z=None, hem_z=None, k=4, skip_arms=False):
