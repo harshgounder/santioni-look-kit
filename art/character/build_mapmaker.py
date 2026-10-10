@@ -61,19 +61,23 @@ if walk_src:
     bpy.ops.import_scene.gltf(filepath=walk_src, bone_heuristic=os.environ.get('BONE_HEURISTIC', 'FORTUNE'))  # BLENDER flips the legs (tested 2026-10-10)
     src_objs = [o for o in bpy.data.objects if o not in before]
     src = next(o for o in src_objs if o.type == 'ARMATURE')
-    act = next(a for a in bpy.data.actions if 'walk' in a.name.lower())
+    # WALK_ACTION picks the clip by name (CC0 Quaternius library: Walk_Loop); WALK_MAP = mixamo | rigify
+    want = os.environ.get('WALK_ACTION', '').lower()
+    act = next(a for a in bpy.data.actions if (want and a.name.lower().startswith(want)) or (not want and 'walk' in a.name.lower()))
+    from retarget import MAPS
+    name_map = MAPS[os.environ.get('WALK_MAP', 'mixamo')]
     src.animation_data_create(); src.animation_data.action = act
     if hasattr(src.animation_data, 'action_slot') and act.slots: src.animation_data.action_slot = act.slots[0]
     f0, f1 = map(int, act.frame_range)
     # match proportions: scale the source skeleton so its rest hips sit at our rest hip height
-    hip = lambda a: (a.matrix_world @ a.data.bones['mixamorig:Hips'].head_local).z
-    src.scale *= hip(root) / hip(src); bpy.context.view_layer.update()
-    print('HIPS ours', round(hip(root), 3), 'source after scale', round(hip(src), 3))
+    hip = lambda a, n='mixamorig:Hips': (a.matrix_world @ a.data.bones[n].head_local).z
+    src.scale *= hip(root) / hip(src, name_map.get('mixamorig:Hips', 'mixamorig:Hips')); bpy.context.view_layer.update()
+    print('HIPS ours', round(hip(root), 3), 'source after scale', round(hip(src, name_map.get('mixamorig:Hips', 'mixamorig:Hips')), 3))
     print('WALK source', src.name, 'action', act.name, 'frames', f0, f1)
     bpy.ops.object.select_all(action='DESELECT')
     src.select_set(True); root.select_set(True); bpy.context.view_layer.objects.active = src
     from retarget import bake          # MPFB's map_mixamo flips bones when rolls differ, see retarget.py
-    bake(src, root, f0, f1)
+    bake(src, root, f0, f1, name_map)
     for o in src_objs: bpy.data.objects.remove(o)
     for a in list(bpy.data.actions):
         if a is not root.animation_data.action: bpy.data.actions.remove(a)

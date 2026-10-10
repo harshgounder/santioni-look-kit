@@ -16,7 +16,7 @@ import script from './story-script.json'   // captions = voice-over lines (tools
 //   fog   (2.5 screens) regime a: paper + tan, calm establishing walk, camera eases in with progress
 //   night (1.25)        the night plate: ink sky swallows the fog as the beat plays
 //   red   (2)           regime c: close-up on a red ground (#AB1D18 slot)
-export const params = Object.assign(hatchScene.params, panelParams, { model: 'mapmaker-walk.local', badge: true, badgeLabel: 'scroll' })
+export const params = Object.assign(hatchScene.params, panelParams, { model: 'mapmaker-walk', badge: true, badgeLabel: 'scroll' })   // CC0 walk (Quaternius library), baked by art/character
 export const ranges = { ...hatchScene.ranges, ...panelRanges }
 
 const beats = [

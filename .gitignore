@@ -14,3 +14,4 @@ lab/public/chars/*.local*.glb
 build/
 .venv-vo/
 __pycache__/
+art/character/sources/

@@ -9,7 +9,7 @@ import { createHatch, hatchParams, hatchRanges } from '../look/hatch.js'
 // model: our own character lives in chars/, three.js test models in models/ (local only).
 // animSource: where the walk clip comes from when the model has none (matched by Mixamo bone names)
 export const params = { ...hatchParams, model: 'Xbot', animSource: 'Xbot', clip: 'walk', animate: true, pose: 0.4, rest: false }
-export const ranges = { ...hatchRanges, model: { options: { Xbot: 'Xbot', Soldier: 'Soldier', mapmaker: 'mapmaker', 'mapmaker (baked walk, local)': 'mapmaker-walk.local' } }, pose: { min: 0, max: 2 } }
+export const ranges = { ...hatchRanges, model: { options: { Xbot: 'Xbot', Soldier: 'Soldier', mapmaker: 'mapmaker', 'mapmaker (CC0 walk)': 'mapmaker-walk', 'mapmaker (Xbot walk, local)': 'mapmaker-walk.local' } }, pose: { min: 0, max: 2 } }
 // our character ships meshopt-compressed (.min.glb, gltf-transform); the three.js test models are plain
 const modelUrl = (name) => `${import.meta.env.BASE_URL}${name.startsWith('mapmaker') ? `chars/${name}.min` : `models/${name}`}.glb`
 
