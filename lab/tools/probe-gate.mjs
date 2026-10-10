@@ -14,7 +14,7 @@ page.on('request', async (r) => {
   if (!/\.(ogg|mp3|m4a)(\?|$)/.test(r.url())) return r.continue()
   try { const res = await fetch(r.url()); r.respond({ status: 200, contentType: 'audio/ogg', body: Buffer.from(await res.arrayBuffer()) }) } catch { r.abort() }
 })
-await page.goto('https://santionispirits.com/', { waitUntil: 'domcontentloaded', timeout: 60000 })
+await page.goto('https://santionispirits.com/?gpu=2', { waitUntil: 'domcontentloaded', timeout: 60000 })
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const opacity = () => page.evaluate(() => {
   const e = [...document.querySelectorAll('.action')].find((x) => /^yes$/i.test(x.innerText.trim()))
@@ -23,6 +23,7 @@ const opacity = () => page.evaluate(() => {
 })
 await sleep(25000)
 console.log('loaded, yes opacity', await opacity())
+console.log('state', JSON.stringify(await page.evaluate(() => ({ vis: document.visibilityState, focus: document.hasFocus(), tier: window.GPU?.TIER ?? window.Tests?.TIER, gl: (() => { const g = document.createElement('canvas').getContext('webgl2'); const e = g?.getExtension('WEBGL_debug_renderer_info'); return g ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : 'none' })(), text: document.body.innerText.replace(/\\s+/g, ' ').slice(0, 80) }))))
 await page.mouse.click(720, 600); await sleep(3000)
 console.log('after click on page, yes opacity', await opacity()); await page.screenshot({ path: `${out}/gate-after-click.jpg`, quality: 70 })
 await page.keyboard.press('Space'); await sleep(3000)
