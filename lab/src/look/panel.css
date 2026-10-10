@@ -1,0 +1,18 @@
+/* HTML layer of the comic panel: it owns layout and text, the GL pass draws the ink (look/panel.js) */
+@font-face { font-family: 'Rounded'; src: url('/fonts/MPLUSRounded1c-ExtraBold.latin.woff2') format('woff2'); font-weight: 800; font-display: block; }
+@font-face { font-family: 'Rounded'; src: url('/fonts/MPLUSRounded1c-Bold.latin.woff2') format('woff2'); font-weight: 700; font-display: block; }
+
+.comic { position: fixed; inset: 0; pointer-events: none; font-family: 'Rounded', system-ui, sans-serif; color: #151515; }
+.comic .panel { position: absolute; inset: 84px 48px 48px 48px; }
+.comic .caption { position: absolute; max-width: 30ch; padding: 14px 18px; font-weight: 800; font-size: 13px; line-height: 1.45; letter-spacing: 0.04em; text-transform: uppercase; }
+.comic .caption.tl { top: 112px; left: 80px; }
+.comic .caption.br { bottom: 80px; right: 80px; }
+.comic .pill { position: absolute; top: 22px; right: 48px; display: flex; gap: 28px; padding: 12px 22px; font-weight: 800; font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; }
+.comic .badge { position: absolute; width: 0; height: 0; font-weight: 800; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; }
+.comic .badge span { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; }
+@media (max-width: 640px) {
+  .comic .panel { inset: 72px 16px 16px 16px; }
+  .comic .caption.tl { top: 92px; left: 32px; } .comic .caption.br { bottom: 32px; right: 32px; }
+  .comic .pill { right: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { .comic { --boil: 0; } }

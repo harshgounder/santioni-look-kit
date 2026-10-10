@@ -4,6 +4,7 @@ import { flags } from './flags.js'
 const scenes = {
   smoke: () => import('./scenes/smoke.js'),
   hatch: () => import('./scenes/hatch.js'),
+  panel: () => import('./scenes/panel.js'),
 }
 
 async function createRenderer() {
@@ -46,7 +47,8 @@ addEventListener('resize', () => {
 
 function frame(t) {
   world.update(t)
-  renderer.render(world.scene, camera)
+  if (world.render) world.render(camera, t) // scenes with a post pass draw themselves
+  else renderer.render(world.scene, camera)
 }
 
 // read by tools/shot.mjs. capture() renders and reads the canvas in the same task,
