@@ -1,72 +1,91 @@
-// M1: walk a scroll-driven WebGL site with wheel events and log what happens per step (reference only)
-// usage: node tools/capture.mjs URL OUTDIR [steps=160] [delta=120] [wait_ms=350]
-// writes OUTDIR/step-NNN.jpg every 4 steps and OUTDIR/log.jsonl (step, ms, scroll state, visible DOM text)
+// M1: walk a scroll-driven WebGL site in headless Brave and record its scroll grammar (reference only, local only)
+// usage: node tools/capture.mjs URL OUTDIR [step_px=150] [frame_every_px=450]
+// writes OUTDIR/layout.json (scene blocks: y, height), OUTDIR/inertia.json (scroll position after one wheel tick,
+// sampled every frame), OUTDIR/walk.jsonl (scroll y per step) and OUTDIR/y-NNNNN.jpg frames.
+// how the gate is passed (logs/LOG.md 2026-10-10): the age gate is drawn in WebGL and its DOM copy stays at
+// opacity 0, so we wait until the YES box is drawn (pixels), hover it, then click, like a person would.
 import puppeteer from 'puppeteer-core'
 import { writeFileSync, appendFileSync } from 'node:fs'
-const [url, out, steps = 160, delta = 120, wait = 350] = process.argv.slice(2)
-// XDISPLAY=:99 -> a real (headed) Brave inside an Xvfb display: the site's age gate never appears in headless,
-// and moving a headed window on the user's Hyprland desktop moved their own terminal twice (logs/LOG.md).
-// so: never touch the user's desktop; Wayland is cut from the env so Brave can only see the Xvfb display.
-const xdisplay = process.env.XDISPLAY
-const { WAYLAND_DISPLAY, ...baseEnv } = process.env
+const [url, out, stepPx = 150, everyPx = 450] = process.argv.slice(2)
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const browser = await puppeteer.launch({
-  executablePath: '/usr/bin/brave', headless: !xdisplay,
-  args: ['--no-first-run', '--autoplay-policy=no-user-gesture-required',
-    ...(xdisplay ? ['--ozone-platform=x11', '--window-size=1440,900', '--window-position=0,0'] : []),
-    // Xvfb has no GL; XGL=sw uses SwiftShader, anything else asks ANGLE for EGL on the NVIDIA GPU (PRIME env)
-    ...(process.env.XGL === 'sw' ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-angle=gl-egl', '--ignore-gpu-blocklist'])],
-  env: { ...(xdisplay ? { ...baseEnv, DISPLAY: xdisplay } : process.env),
-    ...(process.env.XGL === 'sw' ? {} : { __NV_PRIME_RENDER_OFFLOAD: '1', __GLX_VENDOR_LIBRARY_NAME: 'nvidia', __EGL_VENDOR_LIBRARY_FILENAMES: '/usr/share/glvnd/egl_vendor.d/10_nvidia.json' }) },
+  executablePath: '/usr/bin/brave', headless: true,
+  args: ['--no-first-run', '--use-angle=gl-egl', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'],
+  env: { ...process.env, __NV_PRIME_RENDER_OFFLOAD: '1', __GLX_VENDOR_LIBRARY_NAME: 'nvidia', __EGL_VENDOR_LIBRARY_FILENAMES: '/usr/share/glvnd/egl_vendor.d/10_nvidia.json' },
   defaultViewport: { width: 1440, height: 900 },
 })
 const page = await browser.newPage()
-// headless Brave leaves <audio>-style .ogg loads pending forever, so the site's loader never finishes.
-// serve those requests whole from Node instead.
+// headless leaves the site's .ogg loads pending forever, so serve them whole from Node
 await page.setRequestInterception(true)
 page.on('request', async (r) => {
   if (!/\.(ogg|mp3|m4a)(\?|$)/.test(r.url())) return r.continue()
-  try {
-    const res = await fetch(r.url())
-    r.respond({ status: 200, contentType: res.headers.get('content-type') ?? 'audio/ogg', body: Buffer.from(await res.arrayBuffer()) })
-  } catch { r.abort() }
+  try { const res = await fetch(r.url()); r.respond({ status: 200, contentType: 'audio/ogg', body: Buffer.from(await res.arrayBuffer()) }) } catch { r.abort() }
 })
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-const t0 = Date.now()
-writeFileSync(`${out}/log.jsonl`, '')
-const log = (o) => appendFileSync(`${out}/log.jsonl`, JSON.stringify({ ms: Date.now() - t0, ...o }) + '\n')
-
 await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 })
-// wait for the age gate "Yes" (div.action, CSS-uppercased) to be visible through its whole parent chain
-const yes = await page.waitForFunction(() => {
-  const el = [...document.querySelectorAll('.action')].find((e) => /^yes$/i.test(e.innerText.trim()))
-  if (!el) return null
-  let op = 1
-  for (let n = el; n && n.nodeType === 1; n = n.parentElement) op *= +getComputedStyle(n).opacity
-  const r = el.getBoundingClientRect()
-  return op > 0.9 && r.width > 0 ? [r.x + r.width / 2, r.y + r.height / 2] : null
-}, { timeout: 120000, polling: 500 }).then((h) => h.jsonValue())
-  .catch(async (e) => { await page.screenshot({ path: `${out}/gate-timeout.jpg`, quality: 70 }); throw e })
-log({ event: 'gate-ready', yes, gl: await page.evaluate(() => { const g = document.createElement('canvas').getContext('webgl2'); const e = g?.getExtension('WEBGL_debug_renderer_info'); return g ? g.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : g.RENDERER) : 'no webgl2' }) })
-await page.screenshot({ path: `${out}/gate.jpg`, quality: 80 })
-await page.mouse.click(yes[0], yes[1])
-log({ event: 'clicked-yes' })
-for (let i = 0; i < 12; i++) { await sleep(500); if (i % 4 === 3) await page.screenshot({ path: `${out}/intro-${i}.jpg`, quality: 80 }) }
 
-// what does the scroll object expose? (Hydra keeps its own scroll, the page height is one screen)
-const probe = () => page.evaluate(() => {
-  const pick = (o) => o && Object.fromEntries(Object.entries(o).filter(([, v]) => typeof v === 'number').slice(0, 12))
-  const s = window.Scroll
-  return { scrollY, scroll: pick(s), scrollInst: pick(s?.instance ?? s?._instance ?? s?.main),
-    text: document.body.innerText.replace(/\s+/g, ' ').slice(0, 160) }
+const yesRect = () => page.evaluate(() => {
+  const e = [...document.querySelectorAll('.action')].find((x) => /^yes$/i.test(x.innerText.trim()))
+  const b = e?.getBoundingClientRect()
+  return b?.width ? { x: b.x, y: b.y, width: b.width, height: b.height } : null
 })
-log({ event: 'probe', ...(await probe()) })
+const brightPx = (b64) => page.evaluate(async (s) => {
+  const im = new Image(); im.src = 'data:image/png;base64,' + s; await im.decode()
+  const c = new OffscreenCanvas(im.width, im.height).getContext('2d'); c.drawImage(im, 0, 0)
+  const d = c.getImageData(0, 0, im.width, im.height).data; let n = 0
+  for (let k = 0; k < d.length; k += 4) if (d[k] > 200) n++
+  return n
+}, b64)
+// pass the gate: wait for the drawn YES box, hover, click; prove it worked by scrolling once (retry up to 4x)
+let passed = false
+for (let attempt = 1; attempt <= 4 && !passed; attempt++) {
+  let drawn = 0, clip
+  for (let i = 0; i < 150 && drawn < 300; i++) {
+    await sleep(1000)
+    if ((clip = await yesRect())) drawn = await brightPx(await page.screenshot({ clip, encoding: 'base64' }))
+  }
+  await sleep(2000)                                    // let the buttons finish sliding in
+  clip = await yesRect()
+  const [cx, cy] = [clip.x + clip.width / 2, clip.y + clip.height / 2]
+  await page.mouse.move(cx - 120, cy + 60); await page.mouse.move(cx, cy, { steps: 12 }); await sleep(500)
+  await page.mouse.down(); await sleep(100); await page.mouse.up()
+  await sleep(4000)
+  await page.mouse.move(720, 450)
+  await page.mouse.wheel({ deltaY: 300 }); await sleep(1500)
+  const y = await page.evaluate(() => Global.SCROLL.y)
+  console.log(`gate attempt ${attempt}: yes-box bright px ${drawn}, scroll after test wheel ${y}`)
+  await page.screenshot({ path: `${out}/gate-attempt-${attempt}.jpg`, quality: 60 })
+  passed = y > 0
+}
+if (!passed) throw new Error('could not pass the age gate')
+await page.mouse.wheel({ deltaY: -2000 }); await sleep(2500)  // back to the top
+const scrollY = () => page.evaluate(() => Global.SCROLL.y)
+// 1) layout: every scene's UI block, in scroll coordinates
+const layout = await page.evaluate(() => [...document.querySelectorAll('.Story > *, [class$="UI"]')]
+  .map((e) => { const r = e.getBoundingClientRect(); return { block: (e.className || '').toString().split(' ')[0], y: Math.round(r.y + Global.SCROLL.y), h: Math.round(r.height) } })
+  .filter((b) => b.h > 0).sort((a, b) => a.y - b.y))
+writeFileSync(`${out}/layout.json`, JSON.stringify({ viewport: [1440, 900], storyHeight: await page.evaluate(() => document.querySelector('.Story')?.getBoundingClientRect().height), blocks: layout }, null, 1))
 
-await page.mouse.move(720, 450)
-for (let i = 1; i <= +steps; i++) {
-  await page.mouse.wheel({ deltaY: +delta })
-  await sleep(+wait)
-  const p = await probe()
-  log({ step: i, ...p })
-  if (i % 4 === 0) await page.screenshot({ path: `${out}/step-${String(i).padStart(3, '0')}.jpg`, quality: 75 })
+// 2) inertia: one wheel tick of 100, then sample the scroll every animation frame for 2 s
+await sleep(1000)
+const inertia = await page.evaluate(async () => {
+  const s = [], t0 = performance.now(), y0 = Global.SCROLL.y
+  window.dispatchEvent(new WheelEvent('wheel', { deltaY: 100, bubbles: true }))
+  document.querySelector('canvas')?.dispatchEvent(new WheelEvent('wheel', { deltaY: 100, bubbles: true }))
+  while (performance.now() - t0 < 2000) { await new Promise((r) => requestAnimationFrame(r)); s.push([Math.round(performance.now() - t0), +(Global.SCROLL.y - y0).toFixed(2)]) }
+  return s
+})
+writeFileSync(`${out}/inertia.json`, JSON.stringify(inertia))
+
+// 3) walk the whole story
+writeFileSync(`${out}/walk.jsonl`, '')
+const end = layout.reduce((m, b) => Math.max(m, b.y + b.h), 0)
+let next = 0
+for (let i = 0; i < 400; i++) {
+  await page.mouse.wheel({ deltaY: +stepPx })
+  await sleep(250)
+  const y = await scrollY()
+  appendFileSync(`${out}/walk.jsonl`, JSON.stringify({ i, y }) + '\n')
+  if (y >= next) { await sleep(500); await page.screenshot({ path: `${out}/y-${String(Math.round(y)).padStart(5, '0')}.jpg`, quality: 72 }); next = y + +everyPx }
+  if (y >= end - 900) break
 }
 await browser.close()

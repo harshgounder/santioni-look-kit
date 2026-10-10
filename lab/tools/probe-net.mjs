@@ -8,6 +8,8 @@ const browser = await puppeteer.launch({
   defaultViewport: { width: 1440, height: 900 },
 })
 const page = await browser.newPage()
+await page.setRequestInterception(true)
+page.on('request', async (r) => { if (!/\.(ogg|mp3|m4a)(\?|$)/.test(r.url())) return r.continue(); try { const res = await fetch(r.url()); r.respond({ status: 200, contentType: 'audio/ogg', body: Buffer.from(await res.arrayBuffer()) }) } catch { r.abort() } })
 const pending = new Map(), done = [], failed = [], logs = []
 page.on('request', (r) => pending.set(r, r.url()))
 page.on('requestfinished', (r) => { pending.delete(r); done.push(r.url()) })
@@ -23,4 +25,5 @@ console.log('FAILED', failed.map(short).slice(0, 20))
 const ext = {}; for (const u of done) { const e = (u.split('?')[0].match(/\.([a-z0-9]+)$/) || [, 'none'])[1]; ext[e] = (ext[e] || 0) + 1 }
 console.log('finished by ext', ext)
 console.log('LOGS', logs.slice(0, 25))
+console.log('JSON', done.filter((u) => /\.json(\?|$)/.test(u)).map(short))
 await browser.close()
