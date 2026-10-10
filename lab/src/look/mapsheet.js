@@ -60,20 +60,23 @@ export function createMapSheet({ seed = 7, scale = 0.5 } = {}) {
     g.stroke()
   }
 
-  // panel: DOM rect (CSS px); progress 0..1
-  function update(panel, progress) {
+  // panel: DOM rect (CSS px); progress 0..1 (the hold); drift 0..1 (the beat's scroll progress: the sheet
+  // slowly zooms in and slides, so the beat is never a frozen image while the reader scrolls)
+  function update(panel, progress, drift = 0) {
     const w = Math.round(innerWidth * scale), h = Math.round(innerHeight * scale)
     // a CanvasTexture keeps its first GPU storage size in three r186 (sub-image updates after a resize overflow:
     // GL_INVALID_VALUE, the map froze); a new size needs dispose() so three reallocates on the next upload
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; texture.dispose(); key = '' }
     if (!shape) shape = build()
     const p = Math.round(progress * 400) / 400
-    const k = `${w}x${h}:${Math.round(panel.x)},${Math.round(panel.y)},${Math.round(panel.width)},${Math.round(panel.height)}:${p}`
+    const dr = Math.round(drift * 200) / 200
+    const k = `${w}x${h}:${Math.round(panel.x)},${Math.round(panel.y)},${Math.round(panel.width)},${Math.round(panel.height)}:${p}:${dr}`
     if (k === key) return texture
     key = k
     // the map sits in the panel with a margin, keeping its aspect near 4:3
-    const mw = panel.width * 0.86, mh = Math.min(panel.height * 0.86, mw * 0.75)
-    const rect = { x: (panel.x + (panel.width - mw) / 2) * scale, y: (panel.y + (panel.height - mh) / 2) * scale, w: mw * scale, h: mh * scale }
+    const zoom = 1 + 0.18 * dr
+    const mw = panel.width * 0.86 * zoom, mh = Math.min(panel.height * 0.86, panel.width * 0.86 * 0.75) * zoom
+    const rect = { x: (panel.x + (panel.width - mw) / 2 - 40 * dr) * scale, y: (panel.y + (panel.height - mh) / 2 + 20 * dr) * scale, w: mw * scale, h: mh * scale }
     g.globalCompositeOperation = 'source-over'
     g.fillStyle = '#000'; g.fillRect(0, 0, w, h)
     // sea = everything in the map rect outside the coast (green), coast line in red

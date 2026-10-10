@@ -29,6 +29,8 @@ uniform vec4 uBadge;                 // x, y (device px from top), radius, visib
 uniform float uBadgeFill;            // 0..1: ink level rising inside the badge (hold progress)
 uniform float uEnv, uHorizon, uFogAmp, uFogScale, uFogPeak; // environment: on, horizon (0 top .. 1 bottom of panel), fog edge
 uniform float uBillow;               // 0 = soft fog edge, 1 = cumulus: rounded tops, pinched valleys (billow noise)
+uniform vec4 uGround;                // engraved marks on the sky/ground: x = type (0 none, 1 gouge, 2 wood grain, 3 dry brush),
+                                     // y = amount 0..1, z = tone for gouges (0 paper .. 1 ink), w = seed
 uniform vec3 uShadow;                // cast shadow centre x, y (device px from top), half width px
 varying vec2 vUv;
 
@@ -39,6 +41,39 @@ float noise(vec2 p) {
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
 }
 float fbm(vec2 p) { return 0.5 * noise(p) + 0.25 * noise(p * 2.03 + 7.0) + 0.125 * noise(p * 4.01 + 13.0); }
+// engraved ground marks (measured from the reference frames, 2026-10-11, art/QUALITY-AUDIT.md):
+// 1 gouge: dense vertical cuts every 6 px that wobble, thicken with tone and break into dashes in the light,
+//   fusing into solid ink as tone -> 1 (the night transition)
+// 2 wood grain: sparse long knife strokes, slightly diagonal, 2-6 px, tapered, irregular spacing (colour grounds)
+// 3 dry brush: horizontal drags a little darker than a charcoal sky (title sky)
+// returns ink coverage 0..1 (types 1, 2) or a darkening factor (type 3)
+float gouge(vec2 q, float tone, float state, float seed) {      // q in CSS px
+  float period = 6.0, col = floor(q.x / period);
+  float wob = 1.2 * (noise(vec2(col * 0.37 + seed, q.y / 90.0 + state * 0.13)) - 0.5);
+  float d = abs(fract(q.x / period + wob / period) - 0.5) * period;            // px from the cut's centre
+  float t = clamp(tone + 0.35 * (noise(vec2(col * 1.7 + seed, q.y / 60.0)) - 0.5), 0.0, 1.0);
+  float w = period * t * 1.15;                                                // full width at the cut
+  float dash = step(0.22 * (1.0 - t), noise(vec2(col * 3.1 + seed, q.y / 14.0 + state * 0.5)));
+  return step(d, w * 0.5) * dash;           // hard edge: near-vertical cuts AA'd on a 6 px period read grey (7.7%)
+}
+float woodgrain(vec2 q, float state, float seed) {
+  float a = 0.32;                                                            // ~18 deg off vertical
+  vec2 r = vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a));
+  float u = r.x + 38.0 * (fbm(vec2(r.y / 420.0, seed)) - 0.5) * 2.0;         // gentle sway along the stroke
+  float spacing = 95.0, c = floor(u / spacing);
+  float off = (0.2 + 0.6 * hash(vec2(c, seed))) * spacing;
+  float len = 0.5 + 0.5 * noise(vec2(c * 2.3 + seed, r.y / 260.0));         // strokes start and stop
+  float w = (2.0 + 4.5 * hash(vec2(c + 9.0, seed))) * smoothstep(0.35, 0.75, len);
+  float d = abs(u - c * spacing - off);
+  float wob = 0.6 * (noise(vec2(c, state)) - 0.5);
+  return (1.0 - smoothstep(w * 0.5 - 0.7, w * 0.5 + 0.7, d + wob)) * step(0.42, len);
+}
+float drybrush(vec2 q, float state, float seed) {
+  float v = q.y + 26.0 * (fbm(vec2(q.x / 380.0, seed)) - 0.5) * 2.0;
+  float band = noise(vec2(q.x / 210.0 + seed, v / 7.0)) * noise(vec2(q.x / 60.0, v / 2.5 + seed));
+  return smoothstep(0.32, 0.55, band) * (0.6 + 0.4 * noise(vec2(q.x / 500.0, state * 0.1)));
+}
+
 // cumulus edge: the silhouette of round puffs. each cell of width w holds one circle (random centre, radius,
 // lift); the edge is the highest circle top over the neighbouring cells, so tops are round and the valleys
 // between puffs pinch, like a cut cloud. two sizes stacked. returns height in units of w.
@@ -134,6 +169,13 @@ void main() {
       } else {
         env = uSky;                                            // plain ground (paper, ink or a colour field)
       }
+      if (uGround.x > 0.5) {
+        vec2 q = vec2(p.x - (pr.x - pr.z), (pr.y + pr.w) - p.y) / uDpr;           // CSS px from the panel's top left
+        float gt = uGround.x;
+        if (gt > 1.5 && gt < 2.5) env = mix(env, uInk, woodgrain(q, state, uGround.w) * uGround.y);
+        // dry brush only on dark sky: on paper it would leave grey (art bible: no grey)
+        else if (gt > 2.5) env = mix(env, env * 0.55, drybrush(q, state, uGround.w) * uGround.y * step(dot(env, vec3(0.333)), 0.4));
+      }
       if (uMap > 0.5) {
         // map sheet: water lines (2 px every 4 px) over the sea, then the ink lines with a boiling woodcut edge
         vec4 m = texture2D(tMap, vUv);
@@ -152,6 +194,12 @@ void main() {
         env = mix(env, uInk, aastep(0.5, tr));
       }
       col = mix(env, fig.rgb, fig.a * uFigure);
+      if (uGround.x > 0.5 && uGround.x < 1.5) {
+        // gouges cut OVER the figure as well: it is carved away, never faded (woodcut has no transparency)
+        vec2 q = vec2(p.x - (pr.x - pr.z), (pr.y + pr.w) - p.y) / uDpr;
+        float yr = q.y / (2.0 * pr.w / uDpr);
+        col = mix(col, uInk, gouge(q, uGround.z + (yr - 0.5) * 1.6, state, uGround.w) * uGround.y);
+      }
       if (uTitle > 0.5) col = mix(col, uPaper, aastep(0.5, texture2D(tTitle, vUv).r));
     }
     ink = stroke(dp, p.x + p.y, uPanelStroke, state, 0.0);
@@ -205,7 +253,7 @@ export function createPanel(renderer) {
     uniforms: {
       tScene: { value: null }, tBlue: { value: blue }, uRes: { value: size }, uDpr: { value: 1 },
       uTime: { value: 0 }, uBoilFps: { value: 8 }, uScrollY: { value: 0 }, uGrain: { value: 0.09 },
-      uInk: { value: new THREE.Color() }, uPaper: { value: new THREE.Color() }, uSky: { value: new THREE.Color() }, uMode: { value: 0 }, uFit: { value: 0 }, tTrail: { value: null }, uTrail: { value: 0 }, tMap: { value: null }, uMap: { value: 0 }, tTitle: { value: null }, uTitle: { value: 0 }, uBillow: { value: 0 }, uFigure: { value: 1 }, uBadgeFill: { value: 0 },
+      uInk: { value: new THREE.Color() }, uPaper: { value: new THREE.Color() }, uSky: { value: new THREE.Color() }, uMode: { value: 0 }, uFit: { value: 0 }, tTrail: { value: null }, uTrail: { value: 0 }, tMap: { value: null }, uMap: { value: 0 }, tTitle: { value: null }, uTitle: { value: 0 }, uBillow: { value: 0 }, uGround: { value: new THREE.Vector4() }, uFigure: { value: 1 }, uBadgeFill: { value: 0 },
       uPanel: { value: new THREE.Vector4() }, uPanelStroke: { value: new THREE.Vector2() },
       uBoxes: { value: Array.from({ length: MAX_BOXES }, () => new THREE.Vector4()) }, uBoxCount: { value: 0 },
       uBoxStroke: { value: new THREE.Vector2() }, uBadge: { value: new THREE.Vector4() },
@@ -265,8 +313,10 @@ export function createPanel(renderer) {
     if (fit) { camera.aspect = aspect; camera.updateProjectionMatrix() }
     u.uFit.value = fit ? 1 : 0
     u.uTrail.value = p.trail ? 1 : 0; u.tTrail.value = p.trail ?? null
-    u.uMap.value = p.map ? 1 : 0; u.tMap.value = p.map ?? null; u.uFigure.value = p.figure === false ? 0 : 1
+    u.uMap.value = p.map ? 1 : 0; u.tMap.value = p.map ?? null; u.uFigure.value = p.figure === false ? 0 : typeof p.figure === 'number' ? p.figure : 1
     u.uTitle.value = p.title ? 1 : 0; u.tTitle.value = p.title ?? null; u.uBillow.value = p.billow ?? 0
+    const gr = p.ground, types = { gouge: 1, grain: 2, brush: 3 }
+    u.uGround.value.set(gr ? types[gr.type] ?? 0 : 0, gr?.amount ?? 1, gr?.tone ?? 0.5, gr?.seed ?? 1)
     u.tScene.value = target.texture; u.uMode.value = 0
     toPx(panel, dpr, u.uPanel.value); setBoxes(boxes, dpr)
     u.uEnv.value = p.env ? 1 : 0; u.uHorizon.value = p.horizon; u.uFogAmp.value = p.fogAmp; u.uFogScale.value = p.fogScale; u.uFogPeak.value = p.fogPeak

@@ -24,7 +24,8 @@ const beats = [
   // title plate (slice 2 titles): ink sky, a fog bank rising from the bottom, the title in the display face
   // (Gloock, OFL; closest free match to the reference by measurement, see logs/LOG.md 2026-10-11)
   { id: 'title', screens: 1.25, caption: [], title: script.title,
-    look: (p, k) => ({ ...p, horizon: 0.98 - 0.06 * k, fogPeak: 0, fogAmp: 0.3, billow: 1, sky: p.ink, figure: false }),
+    look: (p, k) => ({ ...p, horizon: 0.98 - 0.06 * k, fogPeak: 0, fogAmp: 0.3, billow: 1, sky: '#262626', figure: false,
+      ground: { type: 'brush', amount: 1, seed: 3 } }),               // charcoal sky with dry-brush drags (reference title)
     cam: (k) => [0, 1.0, 3.9, 0.9],
     sound: { 'drone-low': 0.3, wind: 0.5, 'fog-air': 0.2 } },
   { id: 'fog', screens: 2.5, caption: script.beats.fog,
@@ -39,11 +40,14 @@ const beats = [
       { cls: 'inset b', at: 0.45, cam: [0.55, 1.02, 0.75, 0.93, 0.28] },
     ] },
   { id: 'night', screens: 1.25, caption: script.beats.night,
-    look: (p, k) => ({ ...p, horizon: 0.78 + 0.5 * k, fogPeak: 0.5 * (1 - k), fogAmp: 0.32 * (1 - k), sky: p.ink }),
+    // the night plate: gouge cuts close in from below until the panel is solid ink (reference 10400-10850);
+    // the figure fades out as they rise, the beat ends as an environment plate
+    look: (p, k) => ({ ...p, env: false, sky: p.paper,
+      ground: { type: 'gouge', amount: 1, tone: -0.55 + 2.1 * k, seed: 5 } }),
     sound: { 'drone-low': 0.45, night: (k) => 0.2 + 0.3 * k, wind: (k) => 0.3 * (1 - k), steps: (k) => 1 - k },
     cam: (k) => [0, 1.0, 3.4, 0.9] },
   { id: 'red', screens: 2, caption: script.beats.red,
-    look: (p) => ({ ...p, env: false, sky: '#ab1d18', mid: '#b09c76', trail: true }),
+    look: (p) => ({ ...p, env: false, sky: '#ab1d18', mid: '#b09c76', trail: true, ground: { type: 'grain', amount: 1, seed: 7 } }),
     sound: { motif: 1, 'drone-low': 0.5, draw: 1 }, arrive: 'tear',
     cam: (k) => [0.15, 1.45, 1.6 - 0.2 * k, 1.38] },
   // the hold beat (slice 2 #5): a 4-screen beat (MOTION.md: hold interactions get the most room). holding draws
@@ -154,7 +158,7 @@ export async function create(ctx) {
         cam.updateMatrixWorld()
         const p = b.look(params, b.progress)
         if (p.trail) p.trail = trailTex
-        if (b.hold) p.map = mapSheet.update(b.el.querySelector('.panel').getBoundingClientRect(), holdP)
+        if (b.hold) p.map = mapSheet.update(b.el.querySelector('.panel').getBoundingClientRect(), holdP, still.matches ? 0 : b.progress)
         if (b.title) {
           const h1 = b.el.querySelector('.title')
           h1.style.transform = still.matches ? '' : `translateY(${(-b.progress * 40).toFixed(1)}px)`   // slow drift up with the scroll
