@@ -90,7 +90,7 @@
    {
     "text": "fog.",
     "start": 2.462,
-    "end": 2.875,
+    "end": 2.874,
     "type": "word"
    }
   ]
@@ -431,6 +431,54 @@
    }
   ]
  },
+ "inks-1": {
+  "text": "She chooses her ink.",
+  "voice": "kokoro-82m/af_heart",
+  "words": [
+   {
+    "text": "She",
+    "start": 0.575,
+    "end": 0.713,
+    "type": "word"
+   },
+   {
+    "text": " ",
+    "start": 0.713,
+    "end": 0.713,
+    "type": "spacing"
+   },
+   {
+    "text": "chooses",
+    "start": 0.713,
+    "end": 1.087,
+    "type": "word"
+   },
+   {
+    "text": " ",
+    "start": 1.087,
+    "end": 1.087,
+    "type": "spacing"
+   },
+   {
+    "text": "her",
+    "start": 1.087,
+    "end": 1.25,
+    "type": "word"
+   },
+   {
+    "text": " ",
+    "start": 1.25,
+    "end": 1.25,
+    "type": "spacing"
+   },
+   {
+    "text": "ink.",
+    "start": 1.25,
+    "end": 1.639,
+    "type": "word"
+   }
+  ]
+ },
  "map-1": {
   "text": "She stops to draw the last roads.",
   "voice": "kokoro-82m/af_heart",
@@ -510,7 +558,7 @@
    {
     "text": "roads.",
     "start": 1.825,
-    "end": 2.311,
+    "end": 2.313,
     "type": "word"
    }
   ]
@@ -570,7 +618,7 @@
    {
     "text": "finished.",
     "start": 1.225,
-    "end": 1.744,
+    "end": 1.743,
     "type": "word"
    }
   ]

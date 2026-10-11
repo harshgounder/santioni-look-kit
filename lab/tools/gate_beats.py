@@ -22,6 +22,8 @@ BANDS = {
     'night': [('black (night plate)', B, 88, 100, 'last', 'night plate 88-100 once the gouges have closed')],
     'red':   [('red ground', S, 50, 90, 'all', 'regime c ground 50-90')],
     'crumble': [('red ground', S, 50, 90, 'all', 'regime c ground 50-90 (reference PillarCrumble: red sky 36-71)')],
+    'inks':  [('accent on the product', S, 0.2, 2.4, 'all', 'colour arc step 1, the accent on the product: reference DrinkSelection 0.2-2.4 (research/m1/MOTION.md 4)'),
+              ('black', B, 5, 31, 'all', 'reference DrinkSelection black 5-31')],
     'map':   [('solid share of black', SOLID, 70, 91, 'all', 'deliberate engraved band 77-79 (bible 2: 85-91 for figures); floor 70 is this tool\'s choice')],
 }
 

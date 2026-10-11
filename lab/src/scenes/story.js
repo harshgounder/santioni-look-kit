@@ -12,6 +12,9 @@ import { createHold } from '../interaction/hold.js'
 import { createTitleSheet } from '../look/titlesheet.js'
 import { createHatch } from '../look/hatch.js'
 import { createColonnade } from './crumble.js'
+import { createInkRow, INKS } from './inks.js'
+import { createRefraction } from '../look/glass.js'
+import { createCarousel } from '../look/carousel.js'
 import { flags } from '../flags.js'
 import script from './story-script.json'   // captions = voice-over lines (tools/sound/build_vo.py reads the same file)
 
@@ -20,7 +23,7 @@ import script from './story-script.json'   // captions = voice-over lines (tools
 //   night (1.25)        the night plate: ink sky swallows the fog as the beat plays
 //   red   (2)           regime c: close-up on a red ground (#AB1D18 slot)
 export const params = Object.assign(hatchScene.params, panelParams, { model: 'mapmaker-walk', badge: true, badgeLabel: 'scroll',
-  crumbleShape: { spread: 0.6, lift: 1.4, spin: 1.8, stagger: 0.6, push: 0.9 } })   // CC0 walk (Quaternius library), baked by art/character
+  crumbleShape: { spread: 0.6, lift: 1.4, spin: 1.8, stagger: 0.6, push: 0.9 }, spacing: 0.42 })   // spacing: the ink bottles' row (m)   // CC0 walk (Quaternius library), baked by art/character
 export const ranges = { ...hatchScene.ranges, ...panelRanges }
 
 // figure staging per beat: rotation (radians, about y), root position, and the walk clip time that matches it
@@ -81,6 +84,13 @@ const beats = [
     look: (p) => ({ ...p, env: false, sky: '#ab1d18', ground: { type: 'grain', amount: 1, seed: 11 } }),
     sound: { 'drone-low': 0.45, rumble: (k) => 0.25 + 0.75 * Math.sin(Math.PI * k) }, arrive: 'crack',
     cam: () => ({ pos: [1.8, 0.7, 10.5], look: [0, 2.6, 0] }) },
+  // the pick (slice 2 carousel + glass): three code-built ink bottles, the chosen one in the middle; only it shows its
+  // colour (regime b: one accent on one object); the ground's wood grain bends through the glass. 2.5 screens
+  // (MOTION.md: a pick gets 2-2.5); buttons, arrow keys and swipe choose (look/carousel.js)
+  { id: 'inks', screens: 2.5, caption: script.beats.inks, world: 'inks', carousel: true,
+    look: (p) => ({ ...p, env: false, sky: p.paper, ground: { type: 'grain', amount: 1, seed: 13 } }),
+    sound: { 'drone-low': 0.4, motif: 0.35 },
+    cam: (k) => ({ pos: [-0.22 + 0.44 * k, 0.32, 1.3 - 0.12 * k], look: [0, 0.15, 0] }) },   // a slow drift across and in
   // the hold beat (slice 2 #5): a 4-screen beat (MOTION.md: hold interactions get the most room). holding draws
   // the map's roads (3 s fill, 1 s drain, from the reference); the second caption appears when the map is done
   { id: 'map', screens: 4, caption: script.beats.map, after: script.after?.map ?? [], hold: true,
@@ -103,6 +113,7 @@ export async function create(ctx) {
       <div class="panel" aria-hidden="true"></div>
       ${(b.insets ?? []).map((n) => `<div class="${n.cls}" aria-hidden="true"></div>`).join('')}
       ${b.caption.map((c, i) => `<p class="caption ${i ? 'br' : 'tl'}${(b.after ?? []).includes(i + 1) ? ' after' : ''}">${c}</p>`).join('')}
+      ${b.carousel ? '<div class="ink-car"></div>' : ''}
     </section>`).join('') + `
     <nav class="pill"><span>story</span><span>maps</span></nav>
     <div class="badge" aria-hidden="true"><span></span></div>`
@@ -127,6 +138,12 @@ export async function create(ctx) {
   const ndc = new THREE.Vector2(); let hasPointer = false
   addEventListener('pointermove', (e) => { ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); hasPointer = true })
   window.__colonnade = colonnade
+  // the inks beat's own world: bottles (their own hatch instance), a refraction pass, the carousel controls
+  const inkHatch = createHatch(), inkRow = createInkRow(inkHatch), inkScene = new THREE.Scene(); inkScene.add(inkRow.group)
+  const refraction = createRefraction(ctx.renderer)
+  const inkBeat = beats.find((b) => b.carousel)
+  const carousel = createCarousel(inkBeat.el.querySelector('.ink-car'), { items: INKS, label: 'ink', onChange: () => audio?.play('clink', { gain: 0.9 }) })
+  window.__carousel = carousel
   const mapBeat = beats.find((b) => b.hold)
   const mapSheet = createMapSheet({ seed: 7 })
   const titleSheet = createTitleSheet()
@@ -209,6 +226,10 @@ export async function create(ctx) {
         const cut = next?.visible ? next.el.querySelector('.panel').getBoundingClientRect().top - 12 : innerHeight
         b.el.style.clipPath = cut < innerHeight ? `inset(0 0 ${Math.max(0, innerHeight - cut)}px 0)` : ''
       })
+      // the carousel takes focus and clicks only while its beat is active (set every frame: a beat off screen is
+      // skipped by the render loop below, which left the controls focusable there)
+      const car = inkBeat.el.querySelector('.ink-car')
+      if (car.inert === inkBeat.active) car.inert = !inkBeat.active
       for (const b of s.beats) {
         if (!b.visible) continue
         const f = b.world ? null : stageFigure(b, t)                  // beats with their own world have no figure
@@ -223,6 +244,14 @@ export async function create(ctx) {
           p.title = titleSheet.update([...h1.children])
         }
         constantSpacing(cam, look)
+        if (b.world === 'inks') {
+          inkRow.set(params, carousel.update(), t, b.progress)              // writes params.ink0..2 (the liquids' colours)
+          inkHatch.update(params, t)
+          p.refract = refraction.render(inkScene, cam); p.refractPx = 26
+          panel.renderPanel(b.id, inkScene, cam, p, t, { panel: b.el.querySelector('.panel'), boxes: [...b.el.querySelectorAll('.caption, .ink-car button')] }, s.y)
+          params.lineTile = baseTile
+          continue
+        }
         if (b.world === 'colonnade') {
           colHatch.update(params, t)                                       // lineTile already scaled for this camera
           colonnade.set(params.crumbleShape, b.progress, cam, hasPointer ? ndc : null)

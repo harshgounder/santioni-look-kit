@@ -65,3 +65,15 @@
 .comic .title .t-small { font-size: clamp(24px, 4.2vw, 60px); }
 .comic .title .t-big { font-size: clamp(56px, 12.5vw, 190px); }
 .comic .title ::selection { background: #ab1d18; color: transparent; }
+
+/* carousel (look/carousel.js): real buttons + a title whose letters slide in with a stagger; GL draws the ink boxes */
+.comic .carousel { position: absolute; left: 50%; bottom: 72px; transform: translateX(-50%); display: flex; align-items: center; gap: 28px;
+  pointer-events: auto; touch-action: pan-y; }
+.carousel button { width: 46px; height: 46px; border: 0; background: transparent; color: #111; font: 800 18px/1 'Rounded', system-ui, sans-serif; cursor: pointer; }
+.carousel button:focus-visible, .carousel:focus-visible { outline: 3px solid #ab1d18; outline-offset: 3px; }
+.carousel .car-title { margin: 0; min-width: 14ch; text-align: center; font: 800 15px/1.2 'Rounded', system-ui, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: #111; }
+.carousel .car-title span { display: inline-block; }
+.carousel .car-title.in span { animation: car-letter 0.5s cubic-bezier(0.16, 1, 0.3, 1) both; animation-delay: calc(var(--i) * 28ms); }
+@keyframes car-letter { from { opacity: 0; transform: translateX(calc(var(--d, 1) * 28px)); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .carousel .car-title.in span { animation: none; } }
+@media (max-width: 640px) { .comic .carousel { bottom: 40px; gap: 12px; } }

@@ -191,6 +191,15 @@ def crack(seed):
     x = 1.1 * snap + .9 * split + .6 * debris
     return np.stack([x, np.roll(x, 31)], 1)
 
+def clink(seed):
+    # a glass ink bottle set down / tapped: a few inharmonic partials (thin glass) ringing out, plus a tiny tick
+    r = rng(seed); n = int(1.2 * SR); t = np.arange(n) / SR
+    parts = [(2350, 1.0, 7), (3910, .6, 9), (5620, .4, 12), (7300, .25, 15)]
+    ring = sum(a * np.sin(2 * np.pi * f * r.uniform(.995, 1.005) * t) * np.exp(-t * d) for f, a, d in parts)
+    tick = band_noise(n, 3000, 9000, seed) * np.exp(-t * 300)
+    x = .8 * ring + .5 * tick
+    return np.stack([x, np.roll(x, 11)], 1)
+
 def stamp(seed):
     # the map is finished: a rubber stamp hitting paper on a table, a low knock plus a short paper slap
     n = int(.6 * SR); t = np.arange(n) / SR
@@ -269,6 +278,7 @@ def catalog():
         'stamp': (lambda: stamp(71), 'sfx', False, -28, -6, True, 'oneshot'),
         'rumble': (lambda: rumble(int(8 * SR), 81), 'sfx', True, -30, -6, False, 'loop'),       # crumble beat
         'crack': (lambda: crack(91), 'sfx', False, -29, -6, False, 'oneshot'),                  # crumble arrives
+        'clink': (lambda: clink(101), 'sfx', False, -32, -6, False, 'oneshot'),                 # an ink is chosen
     }
     for i in range(6):
         items[f'tick-{i + 1}'] = (lambda i=i: tick(100 + i), 'sfx', False, -36 + (i % 3), -6, True, 'oneshot')

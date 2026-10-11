@@ -42,10 +42,11 @@ for f in HANDOFF-2026-10-10.md STATE-LEDGER.md art/ART-BIBLE.md art/SOUND-BIBLE.
   lab/tools/test-agegate.mjs lab/tools/test-resize.mjs tools/sound/build_sound.py tools/sound/build_vo.py tools/audio_measure.py \
   lab/tools/inset-probe.mjs lab/tools/probe-story.mjs lab/tools/test_trail_rate.py lab/tools/shot.mjs \
   lab/tools/swim-probe.mjs lab/tools/test-longrun.mjs lab/tools/retarget-probe.mjs THIRD-PARTY-NOTICES.md \
-  lab/tools/gate_beats.py art/GATE-RESULTS.md lab/src/look/crumble.js lab/src/scenes/crumble.js; do
+  lab/tools/gate_beats.py art/GATE-RESULTS.md lab/src/look/crumble.js lab/src/scenes/crumble.js \
+  lab/src/look/glass.js lab/src/look/carousel.js lab/src/scenes/inks.js lab/tools/test-carousel.mjs; do
   [ -f "$f" ] && ok "file $f" || bad "missing $f"
 done
-chk "manifest has exactly 31 sounds (7 loops, 17 one-shots, 7 voice clips)" "[ \$(python3 -c 'import json;print(len(json.load(open(\"lab/public/audio/manifest.json\"))[\"sounds\"]))') -eq 31 ]"
+chk "manifest has exactly 33 sounds (7 loops, 18 one-shots, 8 voice clips)" "[ \$(python3 -c 'import json;print(len(json.load(open(\"lab/public/audio/manifest.json\"))[\"sounds\"]))') -eq 33 ]"
 
 echo "== tests"
 python3 -I lab/tools/gate_selftest.py >/tmp/vs-gate.txt 2>&1 && ok "gate self-test (5/5 cases judged right)" || bad "gate self-test: $(tail -1 /tmp/vs-gate.txt)"
@@ -59,6 +60,7 @@ if [ "$1" != "--quick" ]; then
   run test-sound "29/29 passed"
   run test-resize "PASS no WebGL errors after resizes on the map and fog beats"
   run probe-story "12/12 passed"
+  run test-carousel "9/9 passed"
   for d in 1 2; do out=$(cd lab && timeout 900 node tools/inset-probe.mjs --dpr $d 2>&1 | tail -1)
     echo "$out" | grep -q '^PASS' && ok "inset-probe dpr $d: $out" || bad "inset-probe dpr $d: $out"; done
   out=$(cd lab && timeout 900 node tools/inset-probe.mjs --resize 900x700 2>&1 | tail -1)
@@ -68,7 +70,7 @@ if [ "$1" != "--quick" ]; then
   out=$(cd lab && timeout 900 node tools/retarget-probe.mjs 2>&1 | tail -1)   # needs local test files; SKIP on a fresh clone
   echo "$out" | grep -qE '^(PASS|SKIP)' && ok "retarget-probe: $out" || bad "retarget-probe: $out"
   out=$(cd lab && timeout 900 node tools/beats.mjs --dead 2.5 --at 0.1,0.5,0.9 --out shots/gate-beats 2>&1 | grep -cE '^live')
-  [ "$out" = "6" ] && ok "beats.mjs: 6/6 beats live (title fog night red crumble map)" || bad "beats.mjs: $out/6 live"
+  [ "$out" = "7" ] && ok "beats.mjs: 7/7 beats live (title fog night red crumble inks map)" || bad "beats.mjs: $out/7 live"
   # art gate v2 on those frames + two figure-only renders (art/GATE-RESULTS.md)
   (cd lab && node tools/shot.mjs --scene hatch --gpu nvidia --t 0.3 --out gate-figure-0.3 && node tools/shot.mjs --scene hatch --gpu nvidia --t 0.9 --out gate-figure-0.9) >/dev/null 2>&1
   out=$(python3 -I lab/tools/gate_beats.py lab/shots/gate-beats lab/shots/gate-figure-0.3.png lab/shots/gate-figure-0.9.png 2>&1 | tail -1)

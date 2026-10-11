@@ -13,7 +13,8 @@ const fragment = /* glsl */ `
 uniform sampler2D tScene, tBlue, tTrail, tMap;
 uniform float uTrail;                // 1 = composite the ink trail on this panel's ground
 uniform float uMap, uFigure;         // map sheet on the ground (look/mapsheet.js); 0 = hide the 3D figure
-uniform sampler2D tTitle;
+uniform sampler2D tTitle, tRefract;
+uniform float uRefract, uRefractPx;   // 1 = bend the environment by tRefract (glass), max offset in CSS px
 uniform float uTitle;                // display titles drawn in GL (look/titlesheet.js), paper on the panel's ground
 uniform vec2 uRes;
 uniform float uDpr, uTime, uBoilFps, uScrollY, uGrain;
@@ -102,6 +103,68 @@ float stroke(float d, float along, vec2 s, float state, float seed) {
 }
 vec4 rect(vec4 r) { return vec4(r.x + r.z * 0.5, uRes.y - (r.y + r.w * 0.5), r.z * 0.5, r.w * 0.5); } // centre (GL), half size
 
+// the panel's environment at device px p (sky, fog plate, ground strokes, cast shadow, engraved ground marks).
+// a function of p so the glass can look it up at a refracted position (look/glass.js)
+vec3 envAt(vec2 p, vec4 pr, float state) {
+  vec3 env = uPaper;
+  if (uEnv > 0.5) {
+    // our own "figure in the mist" plate: sky (ink or a colour ground), a lumpy white fog bank rising from
+    // the horizon, dashed ground strokes, a hatched cast shadow. everything boils with the panel border.
+    float top = pr.y + pr.w, h = 2.0 * pr.w;               // panel top (GL y) and height
+    float yRel = (top - p.y) / h;                          // 0 at panel top .. 1 at bottom
+    float x = (p.x - (pr.x - pr.z)) / uDpr;                // CSS px from the panel's left edge
+    // the fog rises in a mass behind the figure so the figure always reads against white (silhouette rule)
+    float fx = (uShadow.x - (pr.x - pr.z)) / uDpr, fw = 2.6 * uShadow.z / uDpr;
+    float peak = uFogPeak * exp(-pow((x - fx) / max(fw, 1.0), 2.0));
+    float soft = 0.35 + fbm(vec2(x / uFogScale, state * 0.37));
+    // puff heights are in CSS px like x (dividing by the panel height in CSS px keeps the circles round)
+    float w1 = uFogScale * 0.95, w2 = uFogScale * 0.42;
+    float xc = x + 5.0 * (noise(vec2(x / 14.0, state * 0.9)) - 0.5);        // a hand-cut wobble on the outline
+    float hpx = max(puffRow(xc, w1, 3.0, state) * w1, puffRow(xc + 37.0, w2, 9.0, state) * w2 + 0.3 * w1);
+    float puffs = hpx / (h / uDpr);
+    float edge = uHorizon - mix(uFogAmp * soft, uFogAmp * 0.25 + puffs, uBillow) - peak;
+    float sky = 1.0 - aastep(edge, yRel);                  // 1 above the fog edge
+    if (uBillow > 0.5) {
+      // a few loose puffs drifting above the bank (cell hash picks ~1 in 4 cells), bobbing with the boil
+      float cw = uFogScale * 1.1, cell = floor(x / cw);
+      if (hash(vec2(cell, 41.0)) > 0.72) {
+        float yPx = yRel * h / uDpr, top = (uHorizon - uFogAmp * 0.25) * h / uDpr - 0.55 * w1 * 2.2;
+        vec2 c = vec2((cell + 0.3 + 0.4 * hash(vec2(cell, 43.0))) * cw, top - 40.0 - 60.0 * hash(vec2(cell, 47.0)) + 2.0 * (hash(vec2(cell, state)) - 0.5));
+        float r = 9.0 + 14.0 * hash(vec2(cell, 53.0));
+        sky *= aastep(r, length(vec2(xc, yPx) - c));
+      }
+    }
+    env = mix(uPaper, uSky, sky);
+    float gy = (yRel - uHorizon) * h / uDpr;               // CSS px below the horizon
+    if (gy > 0.0) {
+      float rows = floor(gy / 26.0);
+      float lineD = abs(mod(gy, 26.0) - 13.0);             // a stroke every 26 px
+      float dash = step(0.45, noise(vec2(x * 0.03 + rows * 5.1, rows + state * 0.21)));
+      float w = 1.0 + 0.8 * noise(vec2(x * 0.05, rows + state));
+      env = mix(env, uInk, (1.0 - aastep(w, lineD)) * dash * step(1.0, rows));
+    }
+    if (uShadow.z > 0.0) {
+      vec2 sp = vec2(uShadow.x, uRes.y - uShadow.y);
+      vec2 q = (p - sp) / vec2(uShadow.z, uShadow.z * 0.16);
+      float inEll = 1.0 - aastep(1.0, length(q) + (noise(vec2(atan(q.y, q.x) * 3.0, state)) - 0.5) * 0.15);
+      float stripe = abs(mod(p.y / uDpr, 4.0) - 2.0);      // 2 px lines every 4 px (D5 floor shadow)
+      float taper = 1.0 - abs(q.x);
+      env = mix(env, uInk, inEll * (1.0 - aastep(0.4 + 1.2 * taper, stripe)));
+    }
+  } else {
+    env = uSky;                                            // plain ground (paper, ink or a colour field)
+  }
+  if (uGround.x > 0.5) {
+    vec2 q = vec2(p.x - (pr.x - pr.z), (pr.y + pr.w) - p.y) / uDpr;           // CSS px from the panel's top left
+    float gt = uGround.x;
+    if (gt > 1.5 && gt < 2.5) env = mix(env, uInk, woodgrain(q, state, uGround.w) * uGround.y);
+    // dry brush only on dark sky: on paper it would leave grey (art bible: no grey)
+    else if (gt > 2.5) env = mix(env, env * 0.55, drybrush(q, state, uGround.w) * uGround.y * step(dot(env, vec3(0.333)), 0.4));
+  }
+  return env;
+}
+
+
 void main() {
   vec2 p = gl_FragCoord.xy;
   // boil state, wrapped: unbounded, its noise arguments grew for as long as the page stayed open and the marks
@@ -126,61 +189,11 @@ void main() {
     if (dp < 0.0) {
       vec2 uvS = uFit > 0.5 ? (p - (pr.xy - pr.zw)) / (2.0 * pr.zw) : vUv;
       vec4 fig = texture2D(tScene, uvS);
-      vec3 env = uPaper;
-      if (uEnv > 0.5) {
-        // our own "figure in the mist" plate: sky (ink or a colour ground), a lumpy white fog bank rising from
-        // the horizon, dashed ground strokes, a hatched cast shadow. everything boils with the panel border.
-        float top = pr.y + pr.w, h = 2.0 * pr.w;               // panel top (GL y) and height
-        float yRel = (top - p.y) / h;                          // 0 at panel top .. 1 at bottom
-        float x = (p.x - (pr.x - pr.z)) / uDpr;                // CSS px from the panel's left edge
-        // the fog rises in a mass behind the figure so the figure always reads against white (silhouette rule)
-        float fx = (uShadow.x - (pr.x - pr.z)) / uDpr, fw = 2.6 * uShadow.z / uDpr;
-        float peak = uFogPeak * exp(-pow((x - fx) / max(fw, 1.0), 2.0));
-        float soft = 0.35 + fbm(vec2(x / uFogScale, state * 0.37));
-        // puff heights are in CSS px like x (dividing by the panel height in CSS px keeps the circles round)
-        float w1 = uFogScale * 0.95, w2 = uFogScale * 0.42;
-        float xc = x + 5.0 * (noise(vec2(x / 14.0, state * 0.9)) - 0.5);        // a hand-cut wobble on the outline
-        float hpx = max(puffRow(xc, w1, 3.0, state) * w1, puffRow(xc + 37.0, w2, 9.0, state) * w2 + 0.3 * w1);
-        float puffs = hpx / (h / uDpr);
-        float edge = uHorizon - mix(uFogAmp * soft, uFogAmp * 0.25 + puffs, uBillow) - peak;
-        float sky = 1.0 - aastep(edge, yRel);                  // 1 above the fog edge
-        if (uBillow > 0.5) {
-          // a few loose puffs drifting above the bank (cell hash picks ~1 in 4 cells), bobbing with the boil
-          float cw = uFogScale * 1.1, cell = floor(x / cw);
-          if (hash(vec2(cell, 41.0)) > 0.72) {
-            float yPx = yRel * h / uDpr, top = (uHorizon - uFogAmp * 0.25) * h / uDpr - 0.55 * w1 * 2.2;
-            vec2 c = vec2((cell + 0.3 + 0.4 * hash(vec2(cell, 43.0))) * cw, top - 40.0 - 60.0 * hash(vec2(cell, 47.0)) + 2.0 * (hash(vec2(cell, state)) - 0.5));
-            float r = 9.0 + 14.0 * hash(vec2(cell, 53.0));
-            sky *= aastep(r, length(vec2(xc, yPx) - c));
-          }
-        }
-        env = mix(uPaper, uSky, sky);
-        float gy = (yRel - uHorizon) * h / uDpr;               // CSS px below the horizon
-        if (gy > 0.0) {
-          float rows = floor(gy / 26.0);
-          float lineD = abs(mod(gy, 26.0) - 13.0);             // a stroke every 26 px
-          float dash = step(0.45, noise(vec2(x * 0.03 + rows * 5.1, rows + state * 0.21)));
-          float w = 1.0 + 0.8 * noise(vec2(x * 0.05, rows + state));
-          env = mix(env, uInk, (1.0 - aastep(w, lineD)) * dash * step(1.0, rows));
-        }
-        if (uShadow.z > 0.0) {
-          vec2 sp = vec2(uShadow.x, uRes.y - uShadow.y);
-          vec2 q = (p - sp) / vec2(uShadow.z, uShadow.z * 0.16);
-          float inEll = 1.0 - aastep(1.0, length(q) + (noise(vec2(atan(q.y, q.x) * 3.0, state)) - 0.5) * 0.15);
-          float stripe = abs(mod(p.y / uDpr, 4.0) - 2.0);      // 2 px lines every 4 px (D5 floor shadow)
-          float taper = 1.0 - abs(q.x);
-          env = mix(env, uInk, inEll * (1.0 - aastep(0.4 + 1.2 * taper, stripe)));
-        }
-      } else {
-        env = uSky;                                            // plain ground (paper, ink or a colour field)
-      }
-      if (uGround.x > 0.5) {
-        vec2 q = vec2(p.x - (pr.x - pr.z), (pr.y + pr.w) - p.y) / uDpr;           // CSS px from the panel's top left
-        float gt = uGround.x;
-        if (gt > 1.5 && gt < 2.5) env = mix(env, uInk, woodgrain(q, state, uGround.w) * uGround.y);
-        // dry brush only on dark sky: on paper it would leave grey (art bible: no grey)
-        else if (gt > 2.5) env = mix(env, env * 0.55, drybrush(q, state, uGround.w) * uGround.y * step(dot(env, vec3(0.333)), 0.4));
-      }
+      // refraction (look/glass.js): the glass writes a screen-space offset (RG, 0.5 = none) and a mask (B) into its own
+      // target; the environment is looked up at the bent position, so the ground marks really bend through the glass
+      vec2 pe = p;
+      if (uRefract > 0.5) { vec4 rf = texture2D(tRefract, vUv); pe += (rf.xy * 2.0 - 1.0) * uRefractPx * uDpr * rf.b; }
+      vec3 env = envAt(pe, pr, state);
       if (uMap > 0.5) {
         // map sheet: water lines (2 px every 4 px) over the sea, then the ink lines with a boiling woodcut edge
         vec4 m = texture2D(tMap, vUv);
@@ -258,7 +271,7 @@ export function createPanel(renderer) {
     uniforms: {
       tScene: { value: null }, tBlue: { value: blue }, uRes: { value: size }, uDpr: { value: 1 },
       uTime: { value: 0 }, uBoilFps: { value: 8 }, uScrollY: { value: 0 }, uGrain: { value: 0.09 },
-      uInk: { value: new THREE.Color() }, uPaper: { value: new THREE.Color() }, uSky: { value: new THREE.Color() }, uMode: { value: 0 }, uFit: { value: 0 }, tTrail: { value: null }, uTrail: { value: 0 }, tMap: { value: null }, uMap: { value: 0 }, tTitle: { value: null }, uTitle: { value: 0 }, uBillow: { value: 0 }, uGround: { value: new THREE.Vector4() }, uFigure: { value: 1 }, uBadgeFill: { value: 0 },
+      uInk: { value: new THREE.Color() }, uPaper: { value: new THREE.Color() }, uSky: { value: new THREE.Color() }, uMode: { value: 0 }, uFit: { value: 0 }, tTrail: { value: null }, uTrail: { value: 0 }, tMap: { value: null }, uMap: { value: 0 }, tTitle: { value: null }, uTitle: { value: 0 }, tRefract: { value: null }, uRefract: { value: 0 }, uRefractPx: { value: 24 }, uBillow: { value: 0 }, uGround: { value: new THREE.Vector4() }, uFigure: { value: 1 }, uBadgeFill: { value: 0 },
       uPanel: { value: new THREE.Vector4() }, uPanelStroke: { value: new THREE.Vector2() },
       uBoxes: { value: Array.from({ length: MAX_BOXES }, () => new THREE.Vector4()) }, uBoxCount: { value: 0 },
       uBoxStroke: { value: new THREE.Vector2() }, uBadge: { value: new THREE.Vector4() },
@@ -335,6 +348,7 @@ export function createPanel(renderer) {
     u.uTrail.value = p.trail ? 1 : 0; u.tTrail.value = p.trail ?? null
     u.uMap.value = p.map ? 1 : 0; u.tMap.value = p.map ?? null; u.uFigure.value = p.figure === false ? 0 : typeof p.figure === 'number' ? p.figure : 1
     u.uTitle.value = p.title ? 1 : 0; u.tTitle.value = p.title ?? null; u.uBillow.value = p.billow ?? 0
+    u.uRefract.value = p.refract ? 1 : 0; u.tRefract.value = p.refract ?? null; u.uRefractPx.value = p.refractPx ?? 24
     const gr = p.ground, types = { gouge: 1, grain: 2, brush: 3 }
     u.uGround.value.set(gr ? types[gr.type] ?? 0 : 0, gr?.amount ?? 1, gr?.tone ?? 0.5, gr?.seed ?? 1)
     u.tScene.value = target.texture; u.uMode.value = 0

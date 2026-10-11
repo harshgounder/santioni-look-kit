@@ -7,6 +7,7 @@ const scenes = {
   panel: () => import('./scenes/panel.js'),
   story: () => import('./scenes/story.js'),
   crumble: () => import('./scenes/crumble.js'),
+  inks: () => import('./scenes/inks.js'),
 }
 
 async function createRenderer() {
