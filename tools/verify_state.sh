@@ -28,6 +28,12 @@ d8884ac staging + footsteps + red mix fix
 f935f72 measure.py v2
 de0c4b1 slice-1 fixes 7 6 16 9 14 10 15
 ac8e409 slice-1 fixes 17 11 5 + reviewer fixes
+6222889 slice-1 fix 8 retarget
+6deaf8b art gate v2 on every beat
+0ceb2c8 crumble
+b8ad3bf character fix 3 robe + hood
+7e5f3d4 carousel + glass
+6b80c89 quality tiers + review fixes
 EOF
 echo "== nothing of the reference ships"
 [ -z "$(git ls-files | grep -E '^original/|D5-frames|m1/frames|\.local.*\.glb|quaternius-ual-standard\.glb|fonts-src')" ] && ok "no reference/local-only files tracked" || bad "reference or local-only files are tracked"

@@ -3,7 +3,8 @@
 //   - bed gains follow how much of the screen each beat holds (its panel slides in and out)
 //   - a beat arriving: a whoosh (or the beat's own `arrive` sound, e.g. the paper tear at the red cut),
 //     then one pen tick per caption, staggered
-//   - footsteps: from the walk itself (a foot bone reaching its lowest point), panned a little per foot
+//   - footsteps: when the beat's walk time crosses one of the clip's measured foot plants (world.plants), panned a
+//     little per foot
 //   - drawing: the pen-scratch loop follows pointer speed, panned with the cursor x
 //   - voice-over: an arriving beat queues its captions' clips (vo-<beat>-<n>); audio.js plays them when the
 //     reader rests; leaving the beat drops them. karaoke: each caption word is a span whose --k goes 0..1

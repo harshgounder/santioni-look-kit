@@ -1,7 +1,7 @@
-# santioni look kit, PLAN v6 (2026-10-10)
+# santioni look kit, PLAN v7 (2026-10-11)
 
-status (2026-10-10, after the post-compaction recheck): slice 1 done (S1a S1b A1 M1 S1c S2 S3 S4 + mist plate). slice 2 done: #1 scroll story, #2 insets, #3 age gate + a11y, #4 ink trail. next: slice 2 #5 hold interaction, then sound/VO, titles, crumble, carousel, glass. full open list in HANDOFF.
-older plans: `archive/PLAN.v1..v5.md` (v4.1 holds the original element breakdown, interpretations and user answers).
+status (2026-10-11, rechecked against the code, verifier 80/80): slice 1 done. slice 2 done, all 10 modules (scroll story, insets, age gate + a11y, ink trail, hold, sound/VO, titles, crumble, carousel, glass) + GPU quality tiers. the original slice-2 line also named the cursor hand, hold-to-pour stream, panel pop-out, MSDF titles (ours are canvas-painted) and the a11y text mirror: those moved to 'E' and 'U' below, not built. what is left is the tree at the bottom ("v7: what is left"). v6 text kept below for the history; v6 itself in `archive/PLAN.v6.1.md`.
+older plans: `archive/PLAN.v1..v6.1.md` (v4.1 holds the original element breakdown, interpretations and user answers).
 
 ## goal (unchanged)
 
@@ -52,3 +52,36 @@ numbers in brackets = confidence 0-20; reasons in `research/SYNTHESIS.md` sec 2 
 - `original/` is reference only, never shipped; no Santioni branding, copy, assets or code in anything we ship.
 - licence traps in SYNTHESIS section 5 apply to every dependency.
 - every decision and mistake goes in `logs/LOG.md`.
+
+## v7: what is left (2026-10-11), confidence 0-20 per node
+
+scored against the 19 reference elements in `archive/PLAN.v4.1.md` section 2 (done 7, partial 9, not built 3) and the
+plan phases P3 / P5 / P6 / PA3 / PA5 that never ran.
+
+```
+LEFT
+├─ K  kit packaging (P6) ................................................ [15]
+│   ├─ K1 tokens.css (P3 never made it): palette slots, type scale (the reference's calc() scale), frame, motion
+│   ├─ K2 modules out of the lab into one package with a small public API (story, panel, hatch, sound, hold,
+│   │     carousel, crumble, glass, tiers, agegate), lab keeps using them
+│   ├─ K3 scene-recipe format: beats + captions + sound + interactions as data (story-script.json grown up)
+│   └─ K4 reskin guide, step by step, proved by a second palette/character on the same story
+├─ E  reference elements not built yet (each its own small module + test) ......... [13]
+│   ├─ loader (progress from real asset loads)        ├─ link underline swap (CSS only)
+│   ├─ nav pill as real links with an active state     ├─ sound toggle as 4 bars (difference blend)
+│   ├─ title ink splash                                ├─ cursor-following hand (needs a hand/arm asset)
+│   ├─ cursor badge lag (it jumps to the pointer)      ├─ age gate: split heading + tilt (a11y part done)
+│   ├─ pick: hover lifts a bottle (one module serves pick + carousel)
+│   ├─ pour stream on the hold (DrinkLine idea)        └─ vortex (ink swirl transition)
+├─ U  upgrades: panels that pop into 3D [12], DOM text mirror / WebVTT from VO timestamps [16],
+│     form-following hatch from a baked attribute [11], smoothed-normal outlines / Sobel [13],
+│     easing table from the reference bundle [14], WebGPU compositor + TSL crumble/glass [10]
+├─ A  art generators: PA3 SVG engraver (image -> hatched vectors) [14]; PA5 blind A/B with the user [needs user]
+├─ C  character: face detail, cloth motion (Wiggle Bones / cloth bake), arm swing [11]; paid route optional [user]
+├─ T  three.js r187 re-test at dpr 1 and 2 (due 2026-10-21) [18]
+└─ P  proof page on the user's topic (P5) [12, blocked: topic], human listening test [user], real phone test [user]
+```
+
+order: T when r187 lands; K1 -> K2 -> K3 -> K4 next (the kit is the goal; everything after it is cheaper once
+modules are packaged); E items slot in as small steps; P as soon as the user picks the topic.
+
