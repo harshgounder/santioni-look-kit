@@ -37,15 +37,23 @@ def words_of(result, offset):
     return out
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument('--voice', default='af_heart'); ap.add_argument('--speed', type=float, default=1.0)   # < 1 adds a phantom vowel at clip start (hexgrad/kokoro#344)
+    ap = argparse.ArgumentParser(); ap.add_argument('--voice', default='af_heart'); ap.add_argument('--speed', type=float, default=1.0); ap.add_argument('--force', action='store_true', help='rebuild every line')   # < 1 adds a phantom vowel at clip start (hexgrad/kokoro#344)
     a = ap.parse_args()
     script = json.loads((ROOT / 'lab/src/scenes/story-script.json').read_text())
     pipe = KPipeline(lang_code='a', repo_id='hexgrad/Kokoro-82M')
     stamps, manifest_path, fails = {}, OUT / 'manifest.json', 0
     manifest = json.loads(manifest_path.read_text())
+    # only changed lines are rebuilt: a re-encode changes every file's bytes (Ogg streams get a random serial) even
+    # when the audio is the same, so a full rebuild showed all clips as changed in git. same text + voice + speed
+    # and both files on disk = keep the clip and its timings (--force rebuilds all)
+    old = json.loads((OUT / 'vo-timestamps.json').read_text()) if (OUT / 'vo-timestamps.json').exists() else {}
     for beat, lines in script['beats'].items():
         for i, text in enumerate(lines):
             vid = f'{beat}-{i + 1}'
+            o = old.get(vid)
+            if (not a.force and o and o.get('text') == text and o.get('voice') == f'kokoro-82m/{a.voice}' and o.get('speed', 1.0) == a.speed
+                    and (OUT / f'vo-{vid}.ogg').exists() and (OUT / f'vo-{vid}.m4a').exists() and f'vo-{vid}' in manifest['sounds']):
+                stamps[vid] = o; print(f'KEEP vo-{vid:10} unchanged'); continue
             audio, words, t = [], [], LEAD
             for r in pipe(text, voice=a.voice, speed=a.speed):
                 words += words_of(r, t)
@@ -76,7 +84,7 @@ def main():
             speech_end = np.nonzero(env > 10 ** (-42 / 20))[0][-1] / 48000
             last = [w for w in words if w['type'] == 'word'][-1]
             last['end'] = round(max(last['start'] + 0.05, min(last['end'], speech_end + 0.02)), 3)
-            stamps[vid] = {'text': text, 'voice': f'kokoro-82m/{a.voice}', 'words': words}
+            stamps[vid] = {'text': text, 'voice': f'kokoro-82m/{a.voice}', 'speed': a.speed, 'words': words}
             n = sum(w['type'] == 'word' for w in words)
             ok = abs(mono['lufs_i'] + 20.5) <= 1.5 and max(mono['true_peak_dbtp'], aac['true_peak_dbtp']) <= -2 and n == len(text.split())
             fails += not ok

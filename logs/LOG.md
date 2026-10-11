@@ -200,3 +200,4 @@
   sound: clink (one-shot -32 LUFS), VO "She chooses her ink." (-20.6, m4a -2.2), bed -25.2 (my estimate -25.3). gate band for the beat from the reference's DrinkSelection measurement: accent 0.2-2.4 (ours 0.7-0.8), black 5-31 (ours 10-11).
   verifier 76/76 (7 beats live, test-carousel 9/9, manifest 33).
   note: build_vo re-encodes every line each run, so all VO files show as changed in git (Ogg random serial); the audio is the same (timings <= 1 ms). to do: only rebuild changed lines.
+- 2026-10-11 build_vo v3 (v2 archived): only changed lines are rebuilt (same text + voice + speed and both files on disk = keep clip and timings; --force rebuilds all). run on the current script: 8 KEEP, every clip byte-identical, no audio changes in git.

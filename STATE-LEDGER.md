@@ -45,7 +45,7 @@ rule after any compaction: run `bash tools/verify_state.sh` (full, ~10 min) or `
 
 - slice-1 review fixes: ALL 17 closed 2026-10-11 (#12, #13 in measure v2; the rest in section 1).
 - character, still open after fix #3: face detail (the hood mostly hides it), real cloth motion (robe trail: Wiggle Bones / cloth bake, research/r4), arm swing. paid AI routes (Meshy, Tripo) are only an OPTION for the user (research/r4/CHARACTER-OPTIONS.md).
-- slice 2: all modules done (crumble, carousel + glass on 2026-10-11). their WebGPU/TSL versions wait for the WebGPU compositor (the story was already WebGL-only). to do: build_vo should only rebuild changed lines.
+- slice 2: all modules done (crumble, carousel + glass on 2026-10-11). their WebGPU/TSL versions wait for the WebGPU compositor (the story was already WebGL-only).
 - upgrades: GPU quality tiers, panels that pop into 3D, DOM text mirror/WebVTT, hatch direction from a baked attribute, smoothed-normal outlines/Sobel inner lines, SVG engraver, WebGPU compositor, three.js r187 (due 2026-10-21) re-test at dpr 1 and 2, easing table from the reference bundle into story.js.
 - kit packaging; proof page on the user's topic (user has not picked a topic); a human listening test (the user); real iPhone test (not possible here).
 
