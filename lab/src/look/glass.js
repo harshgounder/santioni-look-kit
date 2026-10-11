@@ -85,10 +85,14 @@ export function createRefraction(renderer) {
       if (target.width !== size.x || target.height !== size.y) target.setSize(size.x, size.y)
       const prevMask = camera.layers.mask, prevColor = renderer.getClearColor(new THREE.Color()), prevAlpha = renderer.getClearAlpha()
       camera.layers.set(1)
-      renderer.setRenderTarget(target); renderer.setClearColor(clear, 0); renderer.clear(); renderer.render(scene, camera)
+      // alpha 1: with premultiplied alpha (the renderer default) a clear at alpha 0 became (0, 0, 0, 0), not "no bend"
+      // (harmless while texels map 1:1 and the mask is 0 there, wrong once filtered; review of 7e5f3d4)
+      renderer.setRenderTarget(target); renderer.setClearColor(clear, 1); renderer.clear(); renderer.render(scene, camera)
       renderer.setRenderTarget(null); renderer.setClearColor(prevColor, prevAlpha)
       camera.layers.mask = prevMask
       return target.texture
     },
+    // a full-res half-float target is ~70 MB at 3024x1964: shrink it while its beat is off screen
+    release() { if (target.width > 1) target.setSize(1, 1) },
   }
 }

@@ -124,6 +124,7 @@ def _skin(ob, mesh, root, hips_z=None, hem_z=None, k=4, skip_arms=False, hips_bl
         for name, w in sorted(acc.items(), key=lambda x: -x[1])[:4]:      # glTF keeps 4 influences
             g = groups.get(name) or ob.vertex_groups.new(name=name); groups[name] = g
             g.add([v.index], w / tot, 'REPLACE')
+    ob.matrix_parent_inverse.identity()   # a garment keeps MPFB's old parent inverse otherwise (fine only at identity)
     ob.parent = root
     a = ob.modifiers.new('Armature', 'ARMATURE'); a.object = root
 

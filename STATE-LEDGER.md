@@ -23,7 +23,7 @@ rule after any compaction: run `bash tools/verify_state.sh` (full, ~10 min) or `
 | titles: display face Gloock (OFL) chosen BY MEASUREMENT vs the reference (not Caacupe One / Libre Caslon Condensed, which the audit suggested); letters painted in GL, h1 real | logs/LOG.md 2026-10-11; lab/public/fonts/Gloock-Regular.latin.woff2 |
 | ground marks: gouge (night dissolve, carves the figure), wood grain (red), dry brush (title sky, only on dark pixels) | commit ca77df4 |
 | art gate = lab/tools/measure.py v2: grey areas of marks <= 6, largest crossing region <= 12, figure-only coarse_share <= 25, regime bands for black/solid | `python3 -I lab/tools/gate_selftest.py` -> PASSED (5/5); art/ART-BIBLE.md section 4 |
-| tests at the last full run (2026-10-11, 76/76; + carousel 9/9, 7 beats): test-sound 29/29, test-hold 11/11, test-agegate 12/12, test-resize PASS, probe-story 12/12, inset-probe PASS at dpr 1, 2 and after a resize, swim-probe PASS, test-longrun PASS, trail rate PASS, beats 5/5 live | verify_state.sh |
+| tests at the last full run (2026-10-11, 79/79; + tiers 12/12, carousel 11/11, 7 beats): test-sound 29/29, test-hold 11/11, test-agegate 12/12, test-resize PASS, probe-story 12/12, inset-probe PASS at dpr 1, 2 and after a resize, swim-probe PASS, test-longrun PASS, trail rate PASS, beats 5/5 live | verify_state.sh |
 | slice-1 review #7 + #6 FIXED: insets render into their own inset-sized target (look/panel.js insetFor), line density scaled by inset height; outline = CSS px x pixel ratio against the ACTUAL target, set per draw (bindOutline, GLSL + TSL). before: outline 0.55-1.64 CSS px, moire; after: 3.1-3.3 at dpr 1 AND 2 (canvas view reads ~3 for outline 4.4, so they match) | lab/tools/inset-probe.mjs (fails on the old code: outline 1.64 / 0.89) |
 | #16 FIXED: shot.mjs --dpr; exit 2 on page/console error, model fallback or missing preset (--allow-fallback); main.js preset check by content type (a missing preset used to hang the page) | LOG 2026-10-11 |
 | #9 FIXED: codex_img.sh v2 exits non-zero on codex failure / no image, archives an old PROMPT.png to .vN first | tested with a fake codex (LOG) |
@@ -39,6 +39,8 @@ rule after any compaction: run `bash tools/verify_state.sh` (full, ~10 min) or `
 | slice 2 crumble: look/crumble.js (three-pinata 2.0.1 MIT fracture at load) + hatch USE_CRUMBLE; story beat 'crumble' (2 screens) with caption, VO, rumble + crack; manifest 31 sounds | verify_state (6/6 beats live, gate incl. crumble), LOG 2026-10-11 |
 | visual audit fix #3 (character) DONE via the free route: CC0 MakeHuman Monk's robe + raised hood fitted by MPFB, hem flared, pleats softened, AO as 0.1 m contact shadow at 128 samples; figure gate 18.9 / 17.9 coarse (was 67 with Blender's 10 m AO) | art/character/SOURCES.md, LOG 2026-10-11 |
 | slice 2 carousel + glass: 'inks' beat (look/carousel.js, look/glass.js, scenes/inks.js), compositor envAt + refraction; test-carousel 9/9; manifest 33 sounds | verify_state 76/76 |
+| GPU quality tiers: adaptive (look/tiers.js), dpr / MSAA / refraction / insets per tier; ?tier=N, ?tier=off, ?dpr disables | test-tiers 12/12 |
+| review of crumble + character + carousel: swipe after a cancelled touch changed the ink (fixed, tested); refraction clear, fit panels, target release, build asserts | LOG 2026-10-11, test-carousel 11/11 |
 | #15 FIXED: probe-story asserts the 0.5-per-60fps-frame smoothing at 30/60/120/144 Hz with synthetic timestamps + reduced motion; story.js clamps dt >= 0 (an older timestamp pushed the position AWAY from the target: 4 checks fail on the old code) | probe-story 12/12 |
 
 ## 2. NOT done (do not believe a summary that says otherwise)
@@ -46,7 +48,7 @@ rule after any compaction: run `bash tools/verify_state.sh` (full, ~10 min) or `
 - slice-1 review fixes: ALL 17 closed 2026-10-11 (#12, #13 in measure v2; the rest in section 1).
 - character, still open after fix #3: face detail (the hood mostly hides it), real cloth motion (robe trail: Wiggle Bones / cloth bake, research/r4), arm swing. paid AI routes (Meshy, Tripo) are only an OPTION for the user (research/r4/CHARACTER-OPTIONS.md).
 - slice 2: all modules done (crumble, carousel + glass on 2026-10-11). their WebGPU/TSL versions wait for the WebGPU compositor (the story was already WebGL-only).
-- upgrades: GPU quality tiers, panels that pop into 3D, DOM text mirror/WebVTT, hatch direction from a baked attribute, smoothed-normal outlines/Sobel inner lines, SVG engraver, WebGPU compositor, three.js r187 (due 2026-10-21) re-test at dpr 1 and 2, easing table from the reference bundle into story.js.
+- upgrades (GPU quality tiers DONE 2026-10-11: look/tiers.js, test-tiers): panels that pop into 3D, DOM text mirror/WebVTT, hatch direction from a baked attribute, smoothed-normal outlines/Sobel inner lines, SVG engraver, WebGPU compositor, three.js r187 (due 2026-10-21) re-test at dpr 1 and 2, easing table from the reference bundle into story.js.
 - kit packaging; proof page on the user's topic (user has not picked a topic); a human listening test (the user); real iPhone test (not possible here).
 
 ## 3. facts most likely to get twisted (check before repeating them)

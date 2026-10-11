@@ -53,6 +53,30 @@ await page.click('.ink-car .car-prev'); await sleep(2500)                // inde
 await page.click('.ink-car .car-prev'); await sleep(80)
 s = await st()
 check('wrap: prev from ink 1 -> ink 3, the row takes the short way', s.index === 2 && s.pos > 2 && s.pos <= 3, `(index ${s.index}, pos ${s.pos.toFixed(2)})`)
+// refraction: the same frame with and without the bend pass (fixed boil: capture() renders at t = 0); the bottle area
+// must change, the ground far from the bottles must not
+const frameWith = (on) => page.evaluate(async (on) => {
+  window.__lab.world.setQuality({ samples: 4, refraction: on, insets: true })
+  const img = new Image(); img.src = window.__lab.capture(); await img.decode()
+  const c = new OffscreenCanvas(img.width, img.height).getContext('2d'); c.drawImage(img, 0, 0)
+  return Array.from(c.getImageData(0, 0, img.width, img.height).data.filter((_, i) => i % 4 === 1))
+}, on)
+await sleep(2500)
+const on = await frameWith(true), off = await frameWith(false); await frameWith(true)
+const diff = (x0, y0, x1, y1) => { let n = 0, t = 0; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { t++; if (Math.abs(on[y * 1280 + x] - off[y * 1280 + x]) > 60) n++ } return (100 * n) / t }
+const inB = diff(512, 200, 768, 600), far = diff(60, 560, 150, 700)   // far = empty lower-left ground (x 60-200 overlapped the left bottle)
+check('refraction bends the ground inside the bottle, nowhere else', inB > 0.5 && far === 0, `(inside ${inB.toFixed(2)}%, far ${far.toFixed(3)}%)`)
+// a cancelled touch (the browser takes over a vertical scroll: pointercancel) must not leave a swipe armed: a later
+// tap elsewhere on the page that lands > 50 px sideways changed the ink (review of 7e5f3d4). and no input while inert
+const i0 = (await st()).index
+await page.evaluate(() => {
+  const el = document.querySelector('.ink-car .car-title'), r = el.getBoundingClientRect()
+  el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: r.left + 10, clientY: r.top + 5, pointerId: 7 }))
+  el.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, pointerId: 7 }))
+  document.body.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: r.left + 300, clientY: r.top + 5, pointerId: 8 }))
+})
+await sleep(100)
+check('a cancelled touch leaves no swipe armed (a tap elsewhere does not change the ink)', (await st()).index === i0, `(${i0} -> ${(await st()).index})`)
 check('no page errors', errors.length === 0, errors.join(' | '))
 await browser.close(); await server.close()
 console.log(`${results.filter(Boolean).length}/${results.length} passed`)

@@ -1,8 +1,8 @@
 // carousel (slice 2): pick one of N items, the reference's product selection made generic (any product, chapter or
 // choice). HTML owns the controls and the words; GL draws the objects and the ink boxes.
 //   controls  real buttons (prev / next, labelled), arrow keys while the carousel has focus, a horizontal swipe
-//   a11y      an aria-live line announces "<label> 2 of 3: <name>"; the title is real text (letters are spans only
-//             for the stagger, the sentence stays one text for screen readers via aria-label)
+//   a11y      an aria-live line announces "<label> 2 of 3: <name>"; the visible title (letters as spans for the
+//             stagger) is aria-hidden, so screen readers get the name once, from the live line
 //   motion    `pos` eases toward the index with the scroll's own rule (half the distance per 60 fps frame, frame-rate
 //             independent); each title letter slides in with a stagger (the reference's TextCarouselShader idea, as
 //             CSS on real text)
@@ -35,14 +35,22 @@ export function createCarousel(root, { items, label = 'item', onChange } = {}) {
     if (e.key === 'ArrowLeft') { step(-1); e.preventDefault() }
     if (e.key === 'ArrowRight') { step(1); e.preventDefault() }
   })
-  // swipe: a mostly horizontal drag of 50 px or more on the carousel's area
-  let sx = null, sy = 0
-  root.addEventListener('pointerdown', (e) => { if (!e.target.closest('button')) { sx = e.clientX; sy = e.clientY } })
-  addEventListener('pointerup', (e) => {
-    if (sx === null) return
-    const dx = e.clientX - sx, dy = e.clientY - sy; sx = null
+  // swipe: a mostly horizontal drag of 50 px or more on the carousel's area. the pointer is captured, so only its own
+  // up / cancel end it; v1 listened for ANY pointerup on the window, so after a cancelled touch (the browser taking
+  // over a vertical scroll) a later tap anywhere changed the ink, even with the carousel inert (review of 7e5f3d4)
+  let sx = null, sy = 0, pid = null
+  const end = () => { sx = null; pid = null }
+  root.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button') || root.closest('[inert]')) return
+    sx = e.clientX; sy = e.clientY; pid = e.pointerId
+    try { root.setPointerCapture(e.pointerId) } catch { /* synthetic events have no active pointer */ }
+  })
+  root.addEventListener('pointerup', (e) => {
+    if (sx === null || e.pointerId !== pid) return end()
+    const dx = e.clientX - sx, dy = e.clientY - sy; end()
     if (Math.abs(dx) > 50 && Math.abs(dx) > 1.5 * Math.abs(dy)) step(dx < 0 ? 1 : -1)
   })
+  root.addEventListener('pointercancel', end); root.addEventListener('lostpointercapture', end)
   show(0)
   return {
     get index() { return index },

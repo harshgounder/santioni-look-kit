@@ -196,10 +196,13 @@ export async function create(ctx) {
     cam.lookAt(look); cam.updateMatrixWorld()
   }
   let lastT = 0
+  // quality tier (look/tiers.js via main.js): MSAA of the scene targets, the glass refraction pass, the insets
+  let quality = { samples: 4, refraction: true, insets: true }
 
   return {
     scene: world.scene,
     update: world.update,
+    setQuality(q) { quality = q; panel.setSamples(q.samples) },
     render(camera, t) {
       lastT = t
       params.boilFps = still.matches ? 0 : 8
@@ -230,6 +233,7 @@ export async function create(ctx) {
       // skipped by the render loop below, which left the controls focusable there)
       const car = inkBeat.el.querySelector('.ink-car')
       if (car.inert === inkBeat.active) car.inert = !inkBeat.active
+      if (!inkBeat.visible) refraction.release()
       for (const b of s.beats) {
         if (!b.visible) continue
         const f = b.world ? null : stageFigure(b, t)                  // beats with their own world have no figure
@@ -247,7 +251,7 @@ export async function create(ctx) {
         if (b.world === 'inks') {
           inkRow.set(params, carousel.update(), t, b.progress)              // writes params.ink0..2 (the liquids' colours)
           inkHatch.update(params, t)
-          p.refract = refraction.render(inkScene, cam); p.refractPx = 26
+          if (quality.refraction) { p.refract = refraction.render(inkScene, cam); p.refractPx = 26 }
           panel.renderPanel(b.id, inkScene, cam, p, t, { panel: b.el.querySelector('.panel'), boxes: [...b.el.querySelectorAll('.caption, .ink-car button')] }, s.y)
           params.lineTile = baseTile
           continue
@@ -265,7 +269,7 @@ export async function create(ctx) {
         panel.renderPanel(b.id, world.scene, cam, p, t, { panel: b.el.querySelector('.panel'), boxes: [...b.el.querySelectorAll('.caption:not(.after), .caption.shown')], shadow }, s.y)
         ;(b.insets ?? []).forEach((n, i) => {
           const el = b.el.querySelectorAll('.inset')[i]
-          const k = Math.min(1, Math.max(0, (b.progress - n.at) / 0.12))     // rises over 12% of the beat
+          const k = quality.insets ? Math.min(1, Math.max(0, (b.progress - n.at) / 0.12)) : 0   // rises over 12% of the beat
           el.style.visibility = k > 0 ? 'visible' : 'hidden'
           el.style.transform = `translateY(${(1 - k * k * (3 - 2 * k)) * 90}px)`
           if (k <= 0) return

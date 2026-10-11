@@ -292,9 +292,9 @@ export function createPanel(renderer) {
   // ONE shared scene target: every panel renders its scene and is composited at once in renderPanel, so the
   // target is free again before the next panel. (v2 kept one full-screen 4x MSAA half-float target per panel
   // key and never freed them: 7 keys in the story, about 2 GB at a 3024x1964 drawing buffer; review 2026-10-11)
-  let shared = null
+  let shared = null, samples = 4                         // MSAA samples of the scene targets (quality tiers: 4 or 0)
   const targetFor = () => {
-    if (!shared) shared = new THREE.WebGLRenderTarget(size.x, size.y, { samples: 4, type: THREE.HalfFloatType })
+    if (!shared) shared = new THREE.WebGLRenderTarget(size.x, size.y, { samples, type: THREE.HalfFloatType })
     if (shared.width !== size.x || shared.height !== size.y) shared.setSize(size.x, size.y)
     return shared
   }
@@ -305,7 +305,7 @@ export function createPanel(renderer) {
   const insets = new Map()
   const insetFor = (key, w, h) => {
     let t = insets.get(key)
-    if (!t) insets.set(key, (t = new THREE.WebGLRenderTarget(w, h, { samples: 4, type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter })))
+    if (!t) insets.set(key, (t = new THREE.WebGLRenderTarget(w, h, { samples, type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter })))
     else if (t.width !== w || t.height !== h) t.setSize(w, h)
     return t
   }
@@ -348,7 +348,10 @@ export function createPanel(renderer) {
     u.uTrail.value = p.trail ? 1 : 0; u.tTrail.value = p.trail ?? null
     u.uMap.value = p.map ? 1 : 0; u.tMap.value = p.map ?? null; u.uFigure.value = p.figure === false ? 0 : typeof p.figure === 'number' ? p.figure : 1
     u.uTitle.value = p.title ? 1 : 0; u.tTitle.value = p.title ?? null; u.uBillow.value = p.billow ?? 0
-    u.uRefract.value = p.refract ? 1 : 0; u.tRefract.value = p.refract ?? null; u.uRefractPx.value = p.refractPx ?? 24
+    // refraction is drawn for screen-aligned panels only: tRefract is a screen-space map sampled at vUv, a fit panel
+    // (inset) samples its scene at its own uv and aspect (review of 7e5f3d4). known limit: envAt's anti-aliasing takes
+    // derivatives of the bent position, so env: true plates (fog edge, ground strokes) would alias along the glass edge
+    u.uRefract.value = p.refract && !fit ? 1 : 0; u.tRefract.value = p.refract ?? null; u.uRefractPx.value = p.refractPx ?? 24
     const gr = p.ground, types = { gouge: 1, grain: 2, brush: 3 }
     u.uGround.value.set(gr ? types[gr.type] ?? 0 : 0, gr?.amount ?? 1, gr?.tone ?? 0.5, gr?.seed ?? 1)
     u.tScene.value = target.texture; u.uMode.value = 0
@@ -390,5 +393,12 @@ export function createPanel(renderer) {
     renderOverlay(p, t, { boxes: layout.boxes.filter((b) => b.classList.contains('pill')), badge: layout.badge }, scrollY)
     renderGrain(p, t, scrollY)
   }
-  return { render, renderPanel, renderOverlay, renderGrain, clear }
+  // quality tiers: a new MSAA sample count rebuilds the targets on next use (a target's samples are fixed when made)
+  function setSamples(n) {
+    if (n === samples) return
+    samples = n; shared?.dispose(); shared = null
+    for (const t of insets.values()) t.dispose()
+    insets.clear()
+  }
+  return { render, renderPanel, renderOverlay, renderGrain, clear, setSamples, get samples() { return samples } }
 }

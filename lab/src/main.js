@@ -57,12 +57,23 @@ function frame(t) {
 
 // read by tools/shot.mjs. capture() renders and reads the canvas in the same task,
 // before the frame is presented, so it works for WebGL and WebGPU without preserveDrawingBuffer
+// quality tiers (look/tiers.js): adaptive unless ?tier=N fixes one or ?dpr / ?tier=off turns it off
+const { createTiers, TIERS } = await import('./look/tiers.js')
+const applyTier = (q) => { renderer.setPixelRatio(q.dpr); renderer.setSize(innerWidth, innerHeight); world.setQuality?.(q) }
+const fixed = /^\d$/.test(flags.tier) ? Math.min(TIERS.length - 1, +flags.tier) : null
+const tiers = flags.tier === 'off' ? null : createTiers({ start: fixed ?? TIERS.length - 1, deviceDpr: flags.dpr,
+  onChange: (q, why) => { console.info(`quality tier -> ${q.name} (dpr ${q.dpr}, msaa ${q.samples}): ${why}`); applyTier(q) } })
+if (tiers) applyTier(tiers.settings())
+let lastMs = null
+
 const lab = (window.__lab = {
   ...describe(renderer),
   frames: 0,
   ready: false,
   params: mod.params,   // live scene params, for probes (tools/inset-probe.mjs)
   world,                // the scene's world object, for probes (tools/retarget-probe.mjs)
+  tiers,                // quality tier controller (null when off), for tests (tools/test-tiers.mjs)
+  renderer,             // for tests (pixel ratio)
   capture: (t = flags.t ?? 0) => (frame(t), renderer.domElement.toDataURL('image/png')),
   // ms per frame with the GPU finished each time (WebGL: 1-pixel readback; WebGPU: queue done)
   async bench(n = 200) {
@@ -81,6 +92,8 @@ const lab = (window.__lab = {
 })
 
 renderer.setAnimationLoop((ms) => {
+  if (tiers && fixed === null && lastMs !== null) tiers.update(ms - lastMs)
+  lastMs = ms
   frame(flags.t ?? ms / 1000)
   if (++lab.frames === 3) lab.ready = true
 })

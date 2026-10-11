@@ -69,6 +69,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from dress import dress
 garment_objs = [o for o in bpy.data.objects if any(o.name.startswith(n) for n in garments) and o.parent is root]
 for o in garment_objs: o.name = next(n for n in garments if o.name.startswith(n))     # drop the _export suffix
+# fail loudly: with no garments found dress() would quietly build the coat, and the body's masks (not baked above)
+# would never be applied
+assert len(garment_objs) == len(garments), f'garments {garments} but found {[o.name for o in garment_objs]}'
 outfit = dress(mesh, root, bake=os.environ.get('MM_BAKE', '1') == '1', garments=garment_objs, hat=os.environ.get('MM_HAT', '0' if garments and HOOD == 'up' else '1') == '1')   # no hat over a raised hood
 
 if walk_src:
